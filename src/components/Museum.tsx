@@ -73,7 +73,9 @@ export function HallPage({hallId}: {hallId: HallId}) {
   const {search} = useLocation();
   const isBrowser = useIsBrowser();
   const params = new URLSearchParams(isBrowser ? search : '');
-  const {categories, category, entries} = selectCategory(useCollections(), hallId, params.get('category'));
+  const collections = useCollections();
+  const {categories, category, entries} = selectCategory(collections, hallId, params.get('category'));
+  const categoryCounts = new Map(categories.map(item => [item, collections.filter(entry => entry.hall === hallId && entry.category === item).length]));
   const {page, totalPages, items} = paginate(entries, params.get('page'));
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
@@ -93,10 +95,12 @@ export function HallPage({hallId}: {hallId: HallId}) {
     <main id="main-content" className="hall-page reading-wrap">
       <Link to="/halls/" className="back-link">← 返回四馆简介</Link>
       <header className="hall-heading">
-        {categories.length > 0 ? <nav className="archive-categories" aria-label={`${hall.title}文章分类`}>
-          {categories.map(item => <Link key={item} to={pageUrl(1, item)} aria-current={category === item ? 'page' : undefined}>{item}</Link>)}
-        </nav> : <span className="eyebrow">{hall.subject}</span>}
-        <h1 ref={heading} tabIndex={-1}>{hall.title}</h1><p>{hall.description}</p></header>
+        {categories.length === 0 && <span className="eyebrow">{hall.subject}</span>}
+        <h1 ref={heading} tabIndex={-1}>{hall.title}</h1><p>{hall.description}</p>
+        {categories.length > 0 && <nav className="archive-categories" aria-label={`${hall.title}文章分类`}>
+          {categories.map(item => <Link key={item} to={pageUrl(1, item)} aria-current={category === item ? 'page' : undefined} aria-label={`${item}，${categoryCounts.get(item)}篇馆藏`}>{item}<span className="category-count">{categoryCounts.get(item)}</span></Link>)}
+        </nav>}
+      </header>
       <div className="archive-section-heading"><h2>{category || hall.subject}</h2><span>共 {entries.length} 篇馆藏</span></div>
       <section className="archive-list" aria-label={`${hall.title}馆藏目录`}>
         {items.length ? <ol>{items.map(item => <li key={item.id}><Link to={item.href}><span className="specimen-number">{item.specimen}</span><span className="specimen-title">{item.category && !category && <span className="archive-category-label">{item.category} · </span>}{item.title}</span></Link><DateLabel date={item.date} label="" /><span className="archive-arrow" aria-hidden="true">↗</span></li>)}</ol> : <p className="empty-hall">{category ? `暂时还没有${category}，等待下一次发掘。` : '尚无馆藏，等待下一次发掘。'}</p>}

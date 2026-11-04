@@ -3,12 +3,14 @@ import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {useHistory} from '@docusaurus/router';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
-import {CuratorTips} from '../components/Museum';
-import {curator, updated} from '../data/museum';
+import {CuratorTips, useCollections} from '../components/Museum';
+import {curator, halls} from '../data/museum';
 import FossilPuzzle, {FOSSIL_EXIT_MS} from '../components/FossilPuzzle';
 
 export default function Home() {
   const history = useHistory();
+  const latest = useCollections().find(item => item.date && halls.some(hall => hall.id === item.hall));
+  const latestHall = halls.find(hall => hall.id === latest?.hall);
   const [leaving, setLeaving] = useState(false);
   useEffect(() => {
     if (!leaving) return;
@@ -35,7 +37,7 @@ export default function Home() {
         </div>
         <figure className="hero-exhibit"><FossilPuzzle leaving={leaving} /></figure>
       </section>
-      <aside className="home-update" aria-label="更新记录"><span>更新记录</span><time dateTime={updated}>{updated.replaceAll('-', '.')}</time><p>恢复首页布局，保留馆藏与阅读页面的新排版。</p></aside>
+      {latest && <aside className="home-update" aria-label="最新出土"><span>最新出土</span><time dateTime={latest.date}>{latest.date.replaceAll('-', '.')}</time><Link className="latest-collection" to={latest.href}><span>{latestHall?.title} · {latest.category} / </span>{latest.title}<span aria-hidden="true"> ↗</span></Link></aside>}
     </main>
   </Layout>;
 }
