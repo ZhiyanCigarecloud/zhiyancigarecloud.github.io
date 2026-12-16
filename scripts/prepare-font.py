@@ -21,6 +21,7 @@ for folder in ['src', 'content']:
     for path in (ROOT / folder).rglob('*'):
         if path.suffix in {'.md', '.mdx', '.tsx', '.ts'}:
             text += path.read_text(encoding='utf-8')
+text += (ROOT / 'src/data/categories.json').read_text(encoding='utf-8')
 font = TTFont(cache, recalcTimestamp=False)
 options = subset.Options()
 options.flavor = 'woff'

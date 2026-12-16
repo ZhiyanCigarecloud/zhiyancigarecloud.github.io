@@ -38,3 +38,9 @@ article.narrow{max-width:390px;padding:22px}
 article.narrow h1{font-size:32px}
 article.narrow #paper p{font-size:17px}
 @media(max-width:900px){.spread{grid-template-columns:100%}.row{flex-wrap:wrap}.row label:last-child{flex-basis:100%}#gate{padding-top:2vh}header{font-size:14px}header img{width:32px}aside{grid-row:2}}
+dialog{width:min(420px,92vw);color:inherit;background:#fcfbf5;border:1px solid #c8c4b8;padding:26px}
+dialog::backdrop{background:#29283066}
+dialog h2{margin:4px 0;font-weight:normal}
+dialog .tools{margin-bottom:0}
+#feedback{font-size:14px;color:#64499a}
+#category option:last-child{color:#64499a}

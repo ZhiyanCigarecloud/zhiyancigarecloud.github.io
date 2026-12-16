@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
-<link rel="stylesheet" href="desk.css">
-<script type="module" src="desk.js"></script>
+<link rel="stylesheet" href="desk.css?v=categories">
+<script type="module" src="desk.js?v=categories"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -39,5 +39,14 @@
 <aside><div class="tools"><small>排版预览</small><button id="narrow">手机宽度</button></div>
 <article><h1 id="heading"></h1><div id="meta"></div><div id="paper"></div></article></aside>
 </div></section>
+<dialog id="newCategory" aria-labelledby="categoryTitle">
+<form id="categoryForm">
+<small id="destination"></small>
+<h2 id="categoryTitle">新建分类</h2>
+<label>分类名称<input id="categoryName" required maxlength="32" autocomplete="off" autofocus></label>
+<p id="feedback" role="status">保存后将在展馆目录公开显示，当前稿件不会发布。</p>
+<div class="tools"><button type="button" id="cancel">取消</button><button class="ink" id="saveCategory">保存并选用</button></div>
+</form>
+</dialog>
 </main>
 </html>

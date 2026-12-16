@@ -75,7 +75,7 @@ export function HallPage({hallId}: {hallId: HallId}) {
   const params = new URLSearchParams(isBrowser ? search : '');
   const collections = useCollections();
   const {categories, category, entries} = selectCategory(collections, hallId, params.get('category'));
-  const categoryCounts = new Map(categories.map(item => [item, collections.filter(entry => entry.hall === hallId && entry.category === item).length]));
+  const categoryCounts = new Map(categories.map(item => [item, collections.filter(entry => entry.hall === hallId && (entry.category || '未分类') === item).length]));
   const {page, totalPages, items} = paginate(entries, params.get('page'));
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);

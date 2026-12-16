@@ -1,6 +1,7 @@
 import type {Config, Plugin} from '@docusaurus/types';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
+import categories from './src/data/categories.json';
 import remarkWordCount from './src/utils/wordCount';
 import type {Options, ThemeConfig} from '@docusaurus/preset-classic';
 import type {LoadedContent} from '@docusaurus/plugin-content-docs';
@@ -11,7 +12,7 @@ function museumCollections(): Plugin {
     name: 'museum-collections',
     async postBuild({outDir}) {
       await writeFile(join(outDir, 'admin', 'catalog.json'), JSON.stringify({
-        sha: process.env.GITHUB_SHA, numbers,
+        sha: process.env.GITHUB_SHA, numbers, categories,
       }));
     },
     allContentLoaded({allContent, actions}) {

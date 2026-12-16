@@ -3,6 +3,13 @@ import {test} from 'node:test';
 import {selectCategory} from '../src/utils/categories.ts';
 import {paginate} from '../src/utils/pagination.ts';
 
+test('新增分类后仍可查找原先未分类的馆藏', () => {
+  const old = {hall:'wild',category:'',specimen:'001'};
+  const result = selectCategory([old], 'wild', '未分类');
+  assert.ok(result.categories.includes('未分类'));
+  assert.deepEqual(result.entries, [old]);
+});
+
 test('分类仅展示同馆对应文章，未指定或无效分类时选中第一个分类', () => {
   const entries = [
     {hall:'amber',category:'诗歌',specimen:'10'},
