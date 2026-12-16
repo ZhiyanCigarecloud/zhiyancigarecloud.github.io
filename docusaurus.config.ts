@@ -1,15 +1,27 @@
 import type {Config, Plugin} from '@docusaurus/types';
+import {writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
 import remarkWordCount from './src/utils/wordCount';
 import type {Options, ThemeConfig} from '@docusaurus/preset-classic';
 import type {LoadedContent} from '@docusaurus/plugin-content-docs';
 
 function museumCollections(): Plugin {
+  const numbers: Record<string, number> = {};
   return {
     name: 'museum-collections',
+    async postBuild({outDir}) {
+      await writeFile(join(outDir, 'admin', 'catalog.json'), JSON.stringify({
+        sha: process.env.GITHUB_SHA, numbers,
+      }));
+    },
     allContentLoaded({allContent, actions}) {
       const docs = Object.values(allContent['docusaurus-plugin-content-docs'] || {})
         .flatMap(content => (content as LoadedContent).loadedVersions.flatMap(version => version.docs))
         .filter(doc => !doc.unlisted);
+      for (const {frontMatter: f} of docs) {
+        const key = f.museum_hall + '/' + (f.category || '');
+        numbers[key] = Math.max(numbers[key] || 0, Number(f.specimen) || 0);
+      }
       actions.setGlobalData(docs.map(doc => ({
         id: doc.id,
         title: doc.title,

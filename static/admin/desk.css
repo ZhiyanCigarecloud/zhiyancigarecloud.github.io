@@ -1,0 +1,40 @@
+@font-face{font-family:Mincho;src:url(/fonts/huiwen-mincho.woff)}
+*{box-sizing:border-box}
+body{margin:auto;width:min(1220px,91%);background:#f4f2e9;color:#292830;font:16px/1.75 Mincho,serif}
+header,.tools,.row,header a{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{padding:22px 0;border-bottom:3px double}
+header a{text-decoration:none;color:inherit}
+header img{width:44px}
+main{padding:4vh 0}
+#gate,#status{max-width:490px;margin:auto}
+#gate{padding-top:7vh}
+small,a,summary,button,#status{color:#64499a}
+small{letter-spacing:.12em}
+h1{font:normal clamp(32px,4vw,52px)/1.35 Mincho,serif;margin:14px 0}
+p,#meta,#count{color:#69665e}
+#status:not(:empty){padding:14px;border-left:2px solid;margin-bottom:16px;background:#ede8f5}
+label{display:block;margin:18px 0 0}
+input:not([hidden]),textarea,select,button{font:inherit;background:transparent;color:inherit;border:1px solid #c8c4b8;border-radius:0;padding:9px 12px}
+input,textarea,select{width:100%;margin-top:6px;min-width:0}
+button,summary{cursor:pointer}
+button:hover,button.ink:hover{background:#6f5aa8;color:white}
+button.ink{background:#292830;color:white;border:none;padding:12px 24px}
+#login button{width:100%;margin:20px 0}
+:disabled{opacity:.65}
+.spread{display:grid;grid-template-columns:1fr 1.12fr;gap:5vw}
+fieldset,form,aside{border:none;margin:0;padding:0;min-width:0}
+.row label{flex:1;min-width:0}
+.row label:last-child{flex:1.55}
+.tools{margin:16px 0}
+.tools label{margin:0}
+textarea{resize:vertical;min-height:280px}
+aside .tools{margin-top:0}
+article{background:#fcfbf5;padding:clamp(18px,3vw,44px);min-height:540px;box-shadow:0 6px 28px #48331e0d;margin:auto;overflow-wrap:anywhere}
+article h1{font-size:40px}
+#meta{border-bottom:1px solid #ccc6bc;padding-bottom:18px;font-size:14px}
+#paper p{white-space:pre-wrap;color:inherit;font-size:19px;line-height:2.1;margin:1.6em 0}
+#paper img{max-width:100%;display:block;margin:20px auto}
+article.narrow{max-width:390px;padding:22px}
+article.narrow h1{font-size:32px}
+article.narrow #paper p{font-size:17px}
+@media(max-width:900px){.spread{grid-template-columns:100%}.row{flex-wrap:wrap}.row label:last-child{flex-basis:100%}#gate{padding-top:2vh}header{font-size:14px}header img{width:32px}aside{grid-row:2}}

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
+<title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
+<link rel="stylesheet" href="desk.css">
+<script type="module" src="desk.js"></script>
+<header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
+<main>
+<section id="gate">
+<small>CURATOR　 /　 01</small>
+<h1>馆长工作台</h1>
+<p>用馆主的 GitHub 账号登录，整理文字与照片。</p>
+<form id="login">
+<label>GitHub 细粒度令牌<input id="key" type="password" required autocomplete="off" placeholder="github_pat_…" spellcheck="false"></label>
+<button class="ink">进入工作台　 ↗</button>
+</form>
+<details><summary>首次登录</summary>
+<p>登录 ZhiyanCigarecloud 后，<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建细粒度令牌 ↗</a>。选择较短有效期，在 Only select repositories 中只选 zhiyancigarecloud.github.io，将 Contents 设为 Read and write。其他权限保持默认。</p>
+<p>令牌只在本页内存中使用，刷新或退出后需重新填写。请勿将令牌粘贴到文章或聊天中。</p>
+</details></section>
+<p id="status" role="status"></p>
+<section id="desk" hidden>
+<div class="spread">
+<form id="editor">
+<fieldset id="fields">
+<small>NEW ENTRY　 /　 新增馆藏</small>
+<label>标题<input required id="title" maxlength="100" placeholder="为这篇作品命名"></label>
+<div class="row"><label>展馆<select id="hall"></select></label><label>分类<select id="category"></select></label><label>写作日期<input id="date" required type="date"></label></div>
+<div class="tools"><label for="body">正文</label><button type="button" id="pick">＋ 插入图片</button></div>
+<input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
+<textarea id="body" rows="13" placeholder="粘贴纯文本，空行分段。图片会插在光标所在位置。"></textarea>
+<div class="tools"><span id="count"></span><button class="ink" id="publish">确认发布　 ↗</button></div>
+</fieldset>
+</form>
+<aside><div class="tools"><small>排版预览</small><button id="narrow">手机宽度</button></div>
+<article><h1 id="heading"></h1><div id="meta"></div><div id="paper"></div></article></aside>
+</div></section>
+</main>
+</html>
