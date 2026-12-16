@@ -29,7 +29,11 @@ export default function Home() {
       <section className="museum-hero" aria-labelledby="welcome-title">
         <div className="hero-copy">
           <p className="eyebrow"><span className="opening-dot" aria-hidden="true" />心中有绿色，出门便是草</p>
-          <h1 id="welcome-title"><span>纸烟的博物馆</span><span className="hero-title-accent">奇妙夜</span></h1>
+          <h1 id="welcome-title"><span>纸烟的博物馆</span><span className="hero-title-accent">奇妙夜<svg className="night-sky" viewBox="0 0 108 80" aria-hidden="true" fill="currentColor">
+            <path d="M45 9a27 27 0 1 0 30 38A31 31 0 0 1 45 9Z"/>
+            <path d="M72 3Q73 18 85 19Q73 20 72 35Q71 20 59 19Q71 18 72 3M92 32Q93 40 100 41Q93 42 92 50Q91 42 84 41Q91 40 92 32"/>
+            <circle cx="16" cy="14" r="2"/><circle cx="79" cy="65" r="1.8"/>
+          </svg></span></h1>
           <section className="curator-intro" id="curator" aria-labelledby="curator-title"><h2 id="curator-title">关于馆长</h2><p>{curator}</p></section>
           <Link className="visit-button" to="/halls/" onClick={enter} aria-disabled={leaving}>{leaving ? '正在入馆…' : '开始漫游'} <span aria-hidden="true">↗</span></Link>
           {leaving && <Link className="fossil-skip" to="/halls/">跳过动画 →</Link>}
@@ -37,7 +41,7 @@ export default function Home() {
         </div>
         <figure className="hero-exhibit"><FossilPuzzle leaving={leaving} /></figure>
       </section>
-      {latest && <aside className="home-update" aria-label="最新出土"><span>最新出土</span><time dateTime={latest.date}>{latest.date.replaceAll('-', '.')}</time><Link className="latest-collection" to={latest.href}><span>{latestHall?.title} · {latest.category} / </span>{latest.title}<span aria-hidden="true"> ↗</span></Link></aside>}
+      {latest && <aside className="home-update" aria-label="最新出土"><span>最新出土</span><time dateTime={latest.date}>{latest.date.replaceAll('-', '.')}</time><Link className="latest-collection" to={latest.href}><span>{latestHall?.title} · {latest.category} / </span><strong>{latest.title}</strong><span aria-hidden="true"> ↗</span></Link></aside>}
     </main>
   </Layout>;
 }
