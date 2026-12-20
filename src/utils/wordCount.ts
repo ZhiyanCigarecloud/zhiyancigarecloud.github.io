@@ -44,9 +44,23 @@ export function countArticleWords(tree: Node): number {
 }
 
 /** Insert the count into every article at build time, including its static HTML. */
-export default function remarkWordCount() {
+export default function remarkWordCount({labels = {}}: {labels?:Record<string,string>} = {}) {
   return (tree: Root) => {
     const nodes = tree.children as unknown as Node[];
+    // The archive query is a permanent category ID. Only change the two
+    // generated captions, never a matching phrase in the author's text.
+    const footer = [...nodes].reverse().find(node=>node.type==='paragraph')?.children?.[0];
+    if (footer?.type === 'link' && footer.url?.startsWith('/') && visibleText(footer).startsWith('← 返回')) {
+      const url = new URL(footer.url, 'https://museum.invalid');
+      const id = url.searchParams.get('category');
+      const name = id && labels[url.pathname.split('/')[1]+'/'+id];
+      if (name) {
+        footer.children = [{type:'text',value:'← 返回'+name+'目录'}];
+        const caption = nodes.find(node=>hasClass(node,'writing-date'));
+        const line = caption?.children?.find(child=>child.type==='text' && child.value?.includes(' · '+id+' · '));
+        if (line?.value) line.value = line.value.replace(' · '+id+' · ',()=> ' · '+name+' · ');
+      }
+    }
     const count = countArticleWords(tree as unknown as Node);
     const dateIndex = nodes.findIndex(node => hasClass(node, 'writing-date'));
     const titleIndex = nodes.findIndex(node => node.type === 'heading' && node.depth === 1);

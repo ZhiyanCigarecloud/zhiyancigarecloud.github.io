@@ -1,3 +1,4 @@
+import {categoryLabel} from '../utils/categories';
 import React, {useEffect, useRef, useState} from 'react';
 import Link from '@docusaurus/Link';
 import Layout from '@theme/Layout';
@@ -98,12 +99,12 @@ export function HallPage({hallId}: {hallId: HallId}) {
         {categories.length === 0 && <span className="eyebrow">{hall.subject}</span>}
         <h1 ref={heading} tabIndex={-1}>{hall.title}</h1><p>{hall.description}</p>
         {categories.length > 0 && <nav className="archive-categories" aria-label={`${hall.title}文章分类`}>
-          {categories.map(item => <Link key={item} to={pageUrl(1, item)} aria-current={category === item ? 'page' : undefined} aria-label={`${item}，${categoryCounts.get(item)}篇馆藏`}>{item}<span className="category-count">{categoryCounts.get(item)}</span></Link>)}
+          {categories.map(item => <Link key={item} to={pageUrl(1, item)} aria-current={category === item ? 'page' : undefined} aria-label={`${categoryLabel(hallId,item)}，${categoryCounts.get(item)}篇馆藏`}>{categoryLabel(hallId,item)}<span className="category-count">{categoryCounts.get(item)}</span></Link>)}
         </nav>}
       </header>
-      <div className="archive-section-heading"><h2>{category || hall.subject}</h2><span>共 {entries.length} 篇馆藏</span></div>
+      <div className="archive-section-heading"><h2>{categoryLabel(hallId,category) || hall.subject}</h2><span>共 {entries.length} 篇馆藏</span></div>
       <section className="archive-list" aria-label={`${hall.title}馆藏目录`}>
-        {items.length ? <ol>{items.map(item => <li key={item.id}><Link to={item.href}><span className="specimen-number">{item.specimen}</span><span className="specimen-title">{item.category && !category && <span className="archive-category-label">{item.category} · </span>}{item.title}</span></Link><DateLabel date={item.date} label="" /><span className="archive-arrow" aria-hidden="true">↗</span></li>)}</ol> : <p className="empty-hall">{category ? `暂时还没有${category}，等待下一次发掘。` : '尚无馆藏，等待下一次发掘。'}</p>}
+        {items.length ? <ol>{items.map(item => <li key={item.id}><Link to={item.href}><span className="specimen-number">{item.specimen}</span><span className="specimen-title">{item.category && !category && <span className="archive-category-label">{categoryLabel(hallId,item.category)} · </span>}{item.title}</span></Link><DateLabel date={item.date} label="" /><span className="archive-arrow" aria-hidden="true">↗</span></li>)}</ol> : <p className="empty-hall">{category ? `暂时还没有${categoryLabel(hallId,category)}，等待下一次发掘。` : '尚无馆藏，等待下一次发掘。'}</p>}
       </section>
       {entries.length > 0 && <nav className="archive-pagination" aria-label="馆藏目录分页">
         {page > 1 ? <Link rel="prev" to={pageUrl(page - 1)}>← 上一页</Link> : <span aria-disabled="true">← 上一页</span>}

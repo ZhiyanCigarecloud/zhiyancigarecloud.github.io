@@ -38,3 +38,20 @@ test('无正文显示0字，统计节点插入在文章日期之后', () => {
   assert.equal(tree.children[1].children[0].value, '正文 0 字');
   assert.deepEqual(tree.children[1].data.hProperties.className, ['article-word-count']);
 });
+
+test('分类改名只更新文章标签和返回文字，保留原链接与正文', () => {
+  const caption={type:'text',value:'琥珀馆 · 诗歌 · 001'};
+  const body={type:'text',value:'诗歌'};
+  const footer={type:'link',url:'/amber/?category=%E8%AF%97%E6%AD%8C',children:[{type:'text',value:'← 返回诗歌目录'}]};
+  const tree={type:'root',children:[
+    {type:'mdxJsxFlowElement',attributes:[{name:'className',value:'writing-date'}],children:[caption]},
+    {type:'paragraph',children:[body]},
+    {type:'paragraph',children:[footer]},
+    {type:'mdxjsEsm'}
+  ]};
+  remarkWordCount({labels:{'amber/诗歌':'诗集'}})(tree);
+  assert.equal(caption.value,'琥珀馆 · 诗集 · 001');
+  assert.equal(body.value,'诗歌');
+  assert.equal(footer.children[0].value,'← 返回诗集目录');
+  assert.equal(footer.url,'/amber/?category=%E8%AF%97%E6%AD%8C');
+});

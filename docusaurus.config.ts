@@ -2,6 +2,7 @@ import type {Config, Plugin} from '@docusaurus/types';
 import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import categories from './src/data/categories.json';
+import labels from './src/data/categoryLabels.json';
 import remarkWordCount from './src/utils/wordCount';
 import type {Options, ThemeConfig} from '@docusaurus/preset-classic';
 import type {LoadedContent} from '@docusaurus/plugin-content-docs';
@@ -13,7 +14,7 @@ function museumCollections(): Plugin {
     name: 'museum-collections',
     async postBuild({outDir}) {
       await writeFile(join(outDir, 'admin', 'catalog.json'), JSON.stringify({
-        sha: process.env.GITHUB_SHA, numbers, categories, entries,
+        sha: process.env.GITHUB_SHA, numbers, categories, entries, labels,
       }));
     },
     allContentLoaded({allContent, actions}) {
@@ -58,7 +59,7 @@ const config: Config = {
   presets: [['classic', {
     docs: {
       path: 'content',
-      remarkPlugins: [remarkWordCount],
+      remarkPlugins: [[remarkWordCount, {labels}]],
       routeBasePath: 'collection',
       sidebarPath: false,
       showLastUpdateAuthor: false,

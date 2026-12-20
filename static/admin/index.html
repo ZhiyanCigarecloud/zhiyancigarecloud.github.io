@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
-<link rel="stylesheet" href="desk.css?v=manage1">
-<script type="module" src="desk.js?v=manage1"></script>
+<link rel="stylesheet" href="desk.css?v=labels1">
+<script type="module" src="desk.js?v=labels1"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -25,7 +25,7 @@
 <p id="status" role="status"></p>
 <section id="desk" hidden>
 <nav class="work-nav" aria-label="馆藏管理">
-<button id="manage">管理馆藏</button><button id="newEntry">＋ 新增馆藏</button>
+<button id="manage">管理馆藏</button><button id="manageCategories">管理分类</button><button id="newEntry">＋ 新增馆藏</button>
 <a id="original" hidden target="_blank" rel="noopener">查看原文 ↗</a>
 </nav>
 <div class="spread">
@@ -63,6 +63,12 @@
 <p id="removeStatus" role="status"></p>
 <div class="tools"><button type="button" id="keep">取消</button><button id="remove" disabled>确认删除</button></div>
 </form></dialog>
+<dialog id="categoryList" aria-labelledby="categoriesTitle">
+<div class="tools"><h2 id="categoriesTitle">管理分类</h2><button id="closeCategories">关闭 ×</button></div>
+<label>展馆<select id="categoryHall"></select></label>
+<div id="categoryRows"></div>
+<p id="categoryStatus" role="status"></p>
+</dialog>
 <dialog id="newCategory" aria-labelledby="categoryTitle">
 <form id="categoryForm">
 <small id="destination"></small>

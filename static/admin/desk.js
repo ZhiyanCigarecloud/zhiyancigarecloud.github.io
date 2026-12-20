@@ -67,24 +67,67 @@ window.addEventListener('pageshow', e => {if(e.persisted) location.reload();});
 for (const [id,name] of Object.entries(halls)) {
   $('hall').add(new Option(name,id));
   $('filterHall').add(new Option(name,id));
+  $('categoryHall').add(new Option(name,id));
 }
 $('hall').value = 'amber';
 const createOption = '__create__';
 let selected = '';
+let renameId = null;
+const displayName = (hall,id) => catalog.labels?.[hall+'/'+id] || id;
+function categoryRows() {
+  const hall=value('categoryHall');
+  const rows=catalog.categories[hall].map(id=>{
+    const row=document.createElement('div'),info=document.createElement('div');
+    row.className='record';
+    const count=catalog.entries.filter(r=>r.hall===hall && r.category===id).length;
+    const number=document.createElement('small');
+    number.textContent=count+' 篇馆藏';
+    info.append(displayName(hall,id),number);
+    const edit=document.createElement('button');
+    edit.textContent='重命名';
+    edit.onclick=()=>{
+      renameId=id;
+      $('destination').textContent=halls[hall]+' · '+count+' 篇馆藏';
+      $('categoryTitle').textContent='修改分类名称';
+      $('saveCategory').textContent='保存修改';
+      $('categoryName').value=displayName(hall,id);
+      categoryHint();
+      $('newCategory').showModal();
+      $('categoryName').select();
+    };
+    row.append(info,edit);
+    return row;
+  });
+  $('categoryRows').replaceChildren(...rows);
+  $('categoryStatus').textContent=rows.length?'':'暂时没有分类，可在写稿时选择「＋ 新建分类」。';
+}
+$('manageCategories').onclick=()=>{
+  if(busy) return;
+  $('categoryHall').value=value('hall');
+  categoryRows();
+  $('categoryList').showModal();
+};
+$('categoryHall').onchange=categoryRows;
+$('closeCategories').onclick=()=>$('categoryList').close();
 function categories(preferred) {
   const hall = value('hall');
   const names = [...catalog.categories[hall]];
   if (!names.length) names.push('');
-  $('category').replaceChildren(...names.map(c => new Option(c || '未分类', c)),new Option('＋ 新建分类',createOption));
+  $('category').replaceChildren(...names.map(c => new Option(displayName(hall,c) || '未分类', c)),new Option('＋ 新建分类',createOption));
   if(names.includes(preferred)) $('category').value = preferred;
   selected = value('category');
 }
-const categoryHint = () => $('feedback').textContent = '保存后将在展馆目录公开显示，当前稿件不会发布。';
+const categoryHint = () => $('feedback').textContent = renameId
+  ? '分类下的文章将统一显示新名称，编号和链接保持不变。'
+  : '保存后将在展馆目录公开显示，当前稿件不会发布。';
 $('categoryName').oninput = categoryHint;
 $('category').onchange = () => {
   if(value('category') !== createOption) { selected=value('category'); render(); return; }
   $('category').value = selected;
   render();
+  renameId=null;
+  $('categoryTitle').textContent='新建分类';
+  $('saveCategory').textContent='保存并选用';
   $('destination').textContent = halls[value('hall')];
   $('categoryName').value = '';
   categoryHint();
@@ -109,21 +152,39 @@ $('categoryForm').onsubmit = async event => {
   event.preventDefault();
   if(busy) return;
   const feedback = text => $('feedback').textContent = text;
-  const hall=value('hall'), name=value('categoryName').normalize('NFC');
+  const hall=value(renameId?'categoryHall':'hall'), name=value('categoryName').normalize('NFC');
   if(!/^[\p{L}\p{N}][\p{L}\p{N}\p{M} ·&＋+（）()_-]*$/u.test(name) || name==='未分类' || name.includes(token))
     return feedback('请以文字或数字开头，避免特殊符号和保留名称“未分类”。');
   const key = s => s.normalize('NFKC').toLowerCase().replace(/\s+/g,'');
-  if(catalog.categories[hall].some(c=>key(c)===key(name))) return feedback('本馆已有这个分类，请直接选用。');
+  if(renameId && displayName(hall,renameId)===name) return feedback('请输入新的分类名称。');
+  if(catalog.categories[hall].some(c=>c!==renameId && key(displayName(hall,c))===key(name))) return feedback('本馆已有这个分类，请直接选用。');
   $('saveCategory').disabled=$('cancel').disabled=$('categoryName').disabled=busy=true;
   try {
     feedback('正在保存到展馆目录…');
     const head=await currentHead();
-    const updated={...catalog.categories,[hall]:[...catalog.categories[hall],name]};
-    const sha=await commitFiles(head,[{
-      path:'src/data/categories.json', type:'blob', mode:'100644',content:JSON.stringify(updated,null,2)+'\n'
-    }],halls[hall]+'新增分类「'+name+'」');
-    catalog={...catalog,sha,categories:updated};
-    categories(name); render(); $('newCategory').close();
+    const labels={...catalog.labels};
+    const id=renameId || (catalog.categories[hall].includes(name)?'cat-'+crypto.randomUUID():name);
+    const old=displayName(hall,id);
+    const files=[];
+    const jsonFile=(path,data)=>({path,type:'blob',mode:'100644',content:JSON.stringify(data,null,2)+'\n'});
+    const updated={...catalog.categories};
+    if(!renameId) {
+      updated[hall]=[...updated[hall],id];
+      files.push(jsonFile('src/data/categories.json',updated));
+    }
+    if(renameId || id!==name) {
+      if(id===name) delete labels[hall+'/'+id];
+      else labels[hall+'/'+id]=name;
+      files.push(jsonFile('src/data/categoryLabels.json',labels));
+    }
+    const sha=await commitFiles(head,files,halls[hall]+(renameId?'将「'+old+'」改为':'新增分类')+'「'+name+'」');
+    catalog={...catalog,sha,categories:updated,labels};
+    categories(renameId?selected:id); render(); $('newCategory').close();
+    if(renameId) {
+      categoryRows();
+      $('categoryStatus').textContent='已将「'+old+'」改为「'+name+'」，部署后生效。';
+      return;
+    }
     status('已保存并选用「'+name+'」。可继续写稿，部署后前台同步显示。');
   } catch(e) {feedback(e.message);}
   finally { $('saveCategory').disabled=$('cancel').disabled=$('categoryName').disabled=busy=false; }
@@ -144,13 +205,14 @@ function entry() {
   const day=date.split('-').map(Number);
   const written=date ? day[0]+'年'+day[1]+'月'+day[2]+'日' : '';
   const blocks=value('body').split(/(\[图片\d+\])|\n[ \t]*\n+/).filter(Boolean).map(s=>s.trim()).filter(Boolean);
-  return {title:value('title'),hall,category,date,number,label,written,blocks};
+  const displayLabel=[halls[hall],displayName(hall,category),number].filter(Boolean).join(' · ');
+  return {title:value('title'),hall,category,date,number,label,displayLabel,written,blocks};
 }
 function render() {
   if (!catalog) return;
-  const {title,label,written,blocks}=entry();
+  const {title,displayLabel,written,blocks}=entry();
   $('heading').textContent=title || '未命名作品';
-  $('meta').textContent=label+(editing?.special ? '　'+editing.date : written?'　写于 '+written:'');
+  $('meta').textContent=displayLabel+(editing?.special ? '　'+editing.date : written?'　写于 '+written:'');
   let count=0, images=0;
   $('paper').replaceChildren(...blocks.map(text=>{
     if(text==='[分隔线]') return document.createElement('hr');
@@ -218,7 +280,7 @@ $('editor').onsubmit = async event => {
   if(!item.title || (!editing?.special && !item.blocks.length)) return status('请填写标题和正文。');
   if((item.title+'\n'+value('body')).includes(token)) return status('稿件中包含当前登录令牌，请移除后再发布。');
   if(item.blocks.some(b=>/^\[图片\d+\]$/.test(b) && !photos.has(b))) return status('存在失效的图片标记，请重新插入。');
-  if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？原网址不变。' : '将《'+item.title+'》公开发布到'+item.label+'？文章与配图将进入公开仓库。')) return;
+  if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？原网址不变。' : '将《'+item.title+'》公开发布到'+item.displayLabel+'？文章与配图将进入公开仓库。')) return;
   $('fields').disabled=$('exit').disabled=busy=true;
   try {
     status('正在核对馆藏编号…');
@@ -376,19 +438,19 @@ async function loadEntry(r,justSaved) {
 }
 function filterOptions() {
   const hall=value('filterHall');
-  const list=hall?catalog.categories[hall]:Object.values(catalog.categories).flat();
+  const list=(hall?[hall]:Object.keys(halls)).flatMap(h=>catalog.categories[h].map(c=>displayName(h,c)));
   $('filterCategory').replaceChildren(new Option('全部分类',''),...[...new Set(list)].map(c=>new Option(c,c)));
 }
 function showRecords() {
   const q=value('search').toLowerCase(),hall=value('filterHall'),cat=value('filterCategory');
-  const rows=catalog.entries.filter(r=>(!hall||hall===r.hall)&&(!cat||cat===r.category)&&
+  const rows=catalog.entries.filter(r=>(!hall||hall===r.hall)&&(!cat||cat===displayName(r.hall,r.category))&&
     (r.title.toLowerCase().includes(q)||r.number.includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
   $('libraryStatus').textContent=rows.length?'共 '+rows.length+' 篇 · 按写作日期排列':'没有匹配的馆藏';
   $('records').replaceChildren(...rows.map(r=>{
     const row=document.createElement('div'),info=document.createElement('div');
     row.className='record';
     const meta=document.createElement('small'),a=document.createElement('a');
-    meta.textContent=[halls[r.hall],r.category,r.number,r.date].filter(Boolean).join(' · ');
+    meta.textContent=[halls[r.hall],displayName(r.hall,r.category),r.number,r.date].filter(Boolean).join(' · ');
     a.href=linkTo(r);a.target='_blank';a.rel='noopener';a.textContent=r.title;
     info.append(a,meta);row.append(info);
     for(const [name,action] of [['编辑',loadEntry],['删除',askRemove]]) {
@@ -416,7 +478,7 @@ let removing=null;
 function askRemove(r) {
   if(busy) return;
   removing=r;
-  $('removeInfo').textContent=[halls[r.hall],r.category,r.number,'《'+r.title+'》'].join(' · ');
+  $('removeInfo').textContent=[halls[r.hall],displayName(r.hall,r.category),r.number,'《'+r.title+'》'].join(' · ');
   $('confirmTitle').value=$('removeStatus').textContent='';
   $('remove').disabled=true;
   $('removal').showModal();
