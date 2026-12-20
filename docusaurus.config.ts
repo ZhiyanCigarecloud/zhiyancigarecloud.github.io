@@ -8,18 +8,24 @@ import type {LoadedContent} from '@docusaurus/plugin-content-docs';
 
 function museumCollections(): Plugin {
   const numbers: Record<string, number> = {};
+  const entries: {path:string; title:string; slug:string; hall:string; category:string; number:string; date:string}[] = [];
   return {
     name: 'museum-collections',
     async postBuild({outDir}) {
       await writeFile(join(outDir, 'admin', 'catalog.json'), JSON.stringify({
-        sha: process.env.GITHUB_SHA, numbers, categories,
+        sha: process.env.GITHUB_SHA, numbers, categories, entries,
       }));
     },
     allContentLoaded({allContent, actions}) {
       const docs = Object.values(allContent['docusaurus-plugin-content-docs'] || {})
         .flatMap(content => (content as LoadedContent).loadedVersions.flatMap(version => version.docs))
         .filter(doc => !doc.unlisted);
-      for (const {frontMatter: f} of docs) {
+      for (const {frontMatter: f, title, source, slug} of docs) {
+        entries.push({
+          path:source.replace(/^@site\//,''), title, slug:slug.replace(/^\//,''),
+          hall:String(f.museum_hall), category:String(f.category || ''),
+          number:String(f.specimen), date:String(f.date || ''),
+        });
         const key = f.museum_hall + '/' + (f.category || '');
         numbers[key] = Math.max(numbers[key] || 0, Number(f.specimen) || 0);
       }

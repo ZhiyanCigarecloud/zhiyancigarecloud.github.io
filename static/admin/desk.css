@@ -44,3 +44,34 @@ dialog h2{margin:4px 0;font-weight:normal}
 dialog .tools{margin-bottom:0}
 #feedback{font-size:14px;color:#64499a}
 #category option:last-child{color:#64499a}
+
+.work-nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-bottom:18px;margin-bottom:24px;border-bottom:1px solid #c8c4b8}
+.work-nav #manage{background:#302d39;color:white}
+.work-nav a{margin-left:auto}
+#library{width:min(900px,94vw);max-height:88dvh;overscroll-behavior:contain;overflow:hidden}
+#library[open]{display:flex;flex-direction:column}
+#library .tools{margin-top:0}
+.filters{display:grid;grid-template-columns:2fr 1fr 1.3fr;gap:10px;margin-top:16px}
+#libraryStatus{font-size:14px;margin:12px 0}
+#records{min-height:0;overflow-y:auto;scrollbar-gutter:stable;overscroll-behavior:contain}
+.record{display:flex;align-items:center;gap:10px;padding:15px 4px;border-top:1px solid #dcd7cb}
+.record>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.record a{font-size:19px;text-decoration:none;color:inherit}
+.record a:hover{color:#64499a;text-decoration:underline}
+.record small{display:block;color:#69665e;letter-spacing:.02em}
+.record button{min-height:44px}
+.record .danger{color:#97493b;border:none}
+.record .danger:hover,#remove{background:#943f33;color:white}
+#remove:disabled{opacity:.4;cursor:not-allowed}
+#notice,#removeInfo{overflow-wrap:anywhere}
+#notice{font-size:14px;margin:8px 0}
+html:has(dialog[open]){overflow:hidden}
+@media(max-width:600px){
+ #library{padding:14px}
+ .filters{grid-template-columns:1fr 1fr;gap:4px 8px}
+ #search{grid-column:1/-1}
+ .record{gap:4px}
+ .record a{font-size:17px}
+ .record button,.work-nav button{padding:7px}
+ .work-nav a{margin:0}
+}
