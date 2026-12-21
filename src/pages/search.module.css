@@ -1,0 +1,40 @@
+
+.page {
+  width: min(780px, calc(100% - 40px));
+  margin: 0 auto;
+  padding: clamp(36px, 7vw, 88px) 0;
+  min-height: 64vh;
+}
+.form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 12px;
+}
+.form label {display: grid; gap: 6px;}
+.form :is(input, select, button) {
+  min-width: 0;
+  height: 44px;
+  border: 1px solid var(--museum-line);
+  background: var(--museum-surface);
+  color: var(--museum-night);
+  font: inherit;
+  padding: 0 12px;
+}
+.form button {
+  background: var(--museum-mineral);
+  border-color: var(--museum-mineral);
+  color: var(--museum-paper);
+  cursor: pointer;
+}
+.status {color: var(--museum-muted); margin: 20px 0 8px;}
+.results {list-style: none; padding: 0; margin: 0;}
+.results li {border-top: 1px solid var(--museum-line); padding: 18px 0;}
+.results h2 {font-size: 1.25rem; margin: 0 0 6px; overflow-wrap: anywhere;}
+.metadata {display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--museum-mineral); font-size: .86rem; margin: 0 0 8px;}
+.snippet {margin: 0; overflow-wrap: anywhere;}
+.homeLink {display: inline-block; margin-bottom: 1.25rem;}
+@media (max-width: 560px) {
+  .form {grid-template-columns: minmax(0, 1fr) auto;}
+  .keyword {grid-column: 1 / -1;}
+}

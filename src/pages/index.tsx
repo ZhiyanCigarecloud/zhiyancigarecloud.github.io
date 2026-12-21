@@ -1,5 +1,6 @@
 import {categoryLabel} from '../utils/categories';
 import React, {useEffect, useState} from 'react';
+import searchStyles from './search.module.css';
 import Layout from '@theme/Layout';
 import Link from '@docusaurus/Link';
 import {useHistory} from '@docusaurus/router';
@@ -38,6 +39,7 @@ export default function Home() {
           <section className="curator-intro" id="curator" aria-labelledby="curator-title"><h2 id="curator-title">关于馆长</h2><p>{curator}</p></section>
           <Link className="visit-button" to="/halls/" onClick={enter} aria-disabled={leaving}>{leaving ? '正在入馆…' : '开始漫游'} <span aria-hidden="true">↗</span></Link>
           {leaving && <Link className="fossil-skip" to="/halls/">跳过动画 →</Link>}
+          <Link to="/search/" className={searchStyles.homeLink + ' back-link'}>馆藏搜索 <span aria-hidden="true">↗</span></Link>
           <CuratorTips />
         </div>
         <figure className="hero-exhibit"><FossilPuzzle leaving={leaving} /></figure>

@@ -1,5 +1,6 @@
 import type {Config, Plugin} from '@docusaurus/types';
-import {writeFile} from 'node:fs/promises';
+import {writeFile, readFile} from 'node:fs/promises';
+import {load as loadHTML} from 'cheerio';
 import {join} from 'node:path';
 import categories from './src/data/categories.json';
 import labels from './src/data/categoryLabels.json';
@@ -28,8 +29,28 @@ function buildNumbers(){
   return result;
 }
 const ranks=buildNumbers();
+type PublicSearchPage = {id: string; href: string};
+
+async function writeSearchIndex(outDir: string, pages: PublicSearchPage[]) {
+  const index = await Promise.all(pages.map(async ({id, href}) => {
+    const html = await readFile(join(outDir, stripSlashes(href), 'index.html'), 'utf8');
+    const document = loadHTML(html);
+    const article = document('article .theme-doc-markdown');
+    article.find('.writing-date,.album-date,.article-word-count,script,style,svg,button,.hash-link').remove();
+    article.find('a').filter((_, link) => document(link).text().trimStart().startsWith('← 返回')).remove();
+    article.find('p,h1,h2,h3,h4,h5,h6,li,td,th,figcaption,blockquote,pre,br').after(' ');
+    return [id, article.text().replace(/\s+/g, ' ').trim()] as const;
+  }));
+  await writeFile(join(outDir, 'collection-search.json'), JSON.stringify(Object.fromEntries(index)));
+}
+
+function stripSlashes(path: string) {
+  return path.replace(/^\/+|\/+$/g, '');
+}
+
 function museumCollections(): Plugin {
   const numbers: Record<string, number> = {};
+  let searchPages: PublicSearchPage[] = [];
   const entries: {path:string; title:string; slug:string; hall:string; category:string; number:string; date:string}[] = [];
   return {
     name: 'museum-collections',
@@ -37,11 +58,13 @@ function museumCollections(): Plugin {
       await writeFile(join(outDir, 'admin', 'catalog.json'), JSON.stringify({
         sha: process.env.GITHUB_SHA, numbers, categories, entries, labels,
       }));
+      await writeSearchIndex(outDir, searchPages);
     },
     allContentLoaded({allContent, actions}) {
       const docs = Object.values(allContent['docusaurus-plugin-content-docs'] || {})
         .flatMap(content => (content as LoadedContent).loadedVersions.flatMap(version => version.docs))
         .filter(doc => !doc.unlisted);
+      searchPages = docs.map(doc => ({id: doc.id, href: doc.permalink}));
       for (const {frontMatter: f, title, source, slug} of docs) {
         entries.push({
           path:source.replace(/^@site\//,''), title, slug:slug.replace(/^\//,''),
