@@ -297,11 +297,82 @@ function render() {
   $('count').textContent=count+' 字符 · '+images+' 张图';
 }
 $('pick').onclick = () => $('files').click();
-$('files').onchange = async () => {
-  $('fields').disabled = busy = true;
+const bodyArea=$('body');
+$('files').onchange=()=>insertMedia([...$('files').files],false);
+bodyArea.addEventListener('dragover',event=>{
+  if(event.dataTransfer.types.includes('Files')) event.preventDefault();
+});
+bodyArea.addEventListener('drop',event=>{
+  if(!event.dataTransfer.files.length) return;
+  event.preventDefault();
+  insertMedia([...event.dataTransfer.files],false);
+});
+
+// Read clipboard data only during a paste. Never mount clipboard HTML or load external URLs.
+bodyArea.addEventListener('paste',event=>{
+  const data=event.clipboardData;
+  if(!data || busy || bodyArea.matches(':disabled')) return;
+  const files=[...data.files];
+  if(!files.length) for(const item of data.items){
+    if(item.kind==='file' && item.type.startsWith('image/')){
+      const file=item.getAsFile();
+      if(file) files.push(file);
+    }
+  }
+  const html=data.getData('text/html');
+  if(!/<img\b/i.test(html)) {
+    if(!files.length) return;
+    event.preventDefault();
+    insertMedia(files,true);
+    return;
+  }
+  event.preventDefault();
+  const template=document.createElement('template');
+  template.innerHTML=html;
+  const nodes=template.content;
+  const images=[...nodes.querySelectorAll('img')];
+  const parts=[];
+  let index=0,missing=0;
+  function walk(node){
+    if(node.nodeType===Node.TEXT_NODE) {parts.push(node.data);return;}
+    if(/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|IFRAME|OBJECT|SVG)$/.test(node.nodeName)) return;
+    if(node.nodeName==='IMG'){
+      const src=node.getAttribute('src')||'';
+      if(files.length===images.length) parts.push(files[index++]);
+      else if(/^data:image\/(?:png|jpeg|webp);base64,/i.test(src)) parts.push({src});
+      else if(index<files.length) parts.push(files[index++]);
+      else {parts.push('[图片未复制]');missing++;}
+      return;
+    }
+    if(node.nodeName==='BR') parts.push('\n');
+    const block=/^(P|DIV|LI|H[1-6]|BLOCKQUOTE|TR)$/.test(node.nodeName);
+    if(block) parts.push('\n');
+    node.childNodes.forEach(walk);
+    if(block) parts.push('\n');
+  }
+  walk(nodes);
+  if(!images.length && !files.length) return insertMedia([data.getData('text/plain')],true);
+  if(files.length>images.length && !index) return insertMedia(files,true);
+  parts.push(...files.slice(index));
+  insertMedia(parts,true,missing);
+});
+function embeddedImage(src){
+  if(src.length>32000100) throw Error('单张图片不能超过 24 MB。');
+  const bytes=atob(src.slice(src.indexOf(',')+1));
+  return new Blob([Uint8Array.from(bytes,c=>c.charCodeAt(0))],{type:src.slice(5,src.indexOf(';')).toLowerCase()});
+}
+async function insertMedia(parts,replace,missing=0){
+  if(busy || !parts.length || bodyArea.matches(':disabled')) return;
+  const start=replace?bodyArea.selectionStart:bodyArea.selectionEnd;
+  const end=bodyArea.selectionEnd;
+  const pending=new Map();
+  $('fields').disabled=$('exit').disabled=busy=true;
   status('正在处理图片…');
   try {
-    for(const file of $('files').files) {
+    const output=[];
+    for(const part of parts){
+      if(typeof part==='string'){output.push(part);continue;}
+      const file=part.src?embeddedImage(part.src):part;
       if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>24000000) throw Error('请选择 24 MB 以内的 JPG、PNG 或 WebP。');
       const bitmap=await createImageBitmap(file);
       const canvas=document.createElement('canvas');
@@ -312,16 +383,27 @@ $('files').onchange = async () => {
       bitmap.close();
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.91));
       if(!blob) throw Error('无法转换图片，请更换图片重试。');
-      const marker='[图片'+(photos.size+1)+']';
-      photos.set(marker,{blob,url:URL.createObjectURL(blob)});
-      const area=$('body');
-      area.setRangeText('\n\n'+marker+'\n\n',area.selectionEnd,area.selectionEnd,'end');
-      dirty=true;
+      const marker='[图片'+(photos.size+pending.size+1)+']';
+      pending.set(marker,{blob,url:URL.createObjectURL(blob)});
+      output.push('\n\n'+marker+'\n\n');
     }
-    status('移动或删除正文中的图片标记，即可调整配图。');
-  } catch(e) {status(e.message);}
-  finally {$('files').value=''; $('fields').disabled=busy=false;render();}
-};
+    const text=output.join('').replace(/\n{3,}/g,'\n\n');
+    if(!text) return;
+    bodyArea.setRangeText(text,start,end,'end');
+    for(const [marker,photo] of pending) photos.set(marker,photo);
+    dirty=true;
+    status(missing?missing+' 张图片只有链接，未能复制。请复制图片本身或批量拖入图片。':
+      '已插入 '+pending.size+' 张图片，移动正文中的标记可调整位置。');
+  } catch(e) {
+    for(const photo of pending.values()) URL.revokeObjectURL(photo.url);
+    status('未插入本批图片。'+e.message);
+  } finally {
+    $('files').value='';
+    $('fields').disabled=$('exit').disabled=busy=false;
+    bodyArea.focus({preventScroll:true});
+    render();
+  }
+}
 
 // Treat the editor as plain text, including MDX syntax and import statements.
 function escapeText(s) {
@@ -351,6 +433,7 @@ $('editor').onsubmit = async event => {
   const item=entry();
   if(!item.title || (!editing?.special && !item.blocks.length)) return status('请填写标题和正文。');
   if((item.title+'\n'+value('body')).includes(token)) return status('稿件中包含当前登录令牌，请移除后再发布。');
+  if(value('body').includes('[图片未复制]')) return status('还有未复制的图片，请补上图片或删除提示后发布。');
   if(item.blocks.some(b=>/^\[图片\d+\]$/.test(b) && !photos.has(b))) return status('存在失效的图片标记，请重新插入。');
   if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？原网址不变。' : '将《'+item.title+'》公开发布到'+item.displayLabel+'？文章与配图将进入公开仓库。')) return;
   $('fields').disabled=$('exit').disabled=busy=true;

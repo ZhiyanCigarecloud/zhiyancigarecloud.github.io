@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
 <link rel="stylesheet" href="desk.css?v=desk20261221">
-<script type="module" src="desk.js?v=desk20261221"></script>
+<script type="module" src="desk.js?v=paste20261221"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -40,6 +40,7 @@
 <div class="row"><label>展馆<select id="hall"></select></label><label>分类<select id="category"></select></label><label>写作日期<input id="date" required type="date"></label></div>
 <div class="tools"><label for="body">正文</label><button type="button" id="pick">＋ 插入图片</button></div>
 <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
+<small>可直接粘贴截图、复制多张图片后粘贴，或把图片拖入正文。图片会在预览中显示。</small>
 <textarea id="body" rows="13" placeholder="支持 Markdown，符号后加空格。&#10;# 大标题&#10;## 小标题&#10;&gt; 引用&#10;- 列表&#10;1. 有序列表&#10;**粗体**"></textarea>
 <div class="tools"><span id="count"></span><button class="ink" id="publish">确认发布　 ↗</button></div>
 </fieldset>
