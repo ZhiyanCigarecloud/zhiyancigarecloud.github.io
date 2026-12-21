@@ -42,7 +42,9 @@ export default function Home() {
         </div>
         <figure className="hero-exhibit"><FossilPuzzle leaving={leaving} /></figure>
       </section>
-      {latest && <aside className="home-update" aria-label="最新出土"><span>最新出土</span><time dateTime={latest.date}>{latest.date.replaceAll('-', '.')}</time><Link className="latest-collection" to={latest.href}><span>{latestHall?.title} · {categoryLabel(latest.hall,latest.category)} / </span><strong>{latest.title}</strong><span aria-hidden="true"> ↗</span></Link></aside>}
+      {latest && <aside className="home-update" aria-label="最新出土"><span>最新出土</span><time dateTime={latest.date}>{latest.date.replaceAll('-', '.')}</time><Link className="latest-collection" to={latest.href}><span>{latestHall?.title} · {categoryLabel(latest.hall,latest.category)} / </span><strong>{latest.title}</strong><span aria-hidden="true"> ↗</span></Link>
+        <p style={{flexBasis: '100%', fontSize: 'inherit'}}><span style={{color: 'var(--museum-mineral)'}}>Tips：</span>连续点六下恐龙图标有彩蛋！</p>
+      </aside>}
     </main>
   </Layout>;
 }
