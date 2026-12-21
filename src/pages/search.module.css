@@ -33,7 +33,6 @@
 .results h2 {font-size: 1.25rem; margin: 0 0 6px; overflow-wrap: anywhere;}
 .metadata {display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--museum-mineral); font-size: .86rem; margin: 0 0 8px;}
 .snippet {margin: 0; overflow-wrap: anywhere;}
-.homeLink {display: inline-block; margin-bottom: 1.25rem;}
 @media (max-width: 560px) {
   .form {grid-template-columns: minmax(0, 1fr) auto;}
   .keyword {grid-column: 1 / -1;}
