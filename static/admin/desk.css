@@ -86,6 +86,11 @@ html:has(dialog[open]){overflow:hidden}
 #draftRows .record strong{display:block;font-size:18px;line-height:1.35}
 #draftRows .record button:disabled{opacity:.65;cursor:default}
 
-#curatorNoteEditor,#curatorNotePreview{border:1px solid #d5ccdf;padding:.8em 1em;margin:1.2em 0}
-#curatorNoteEditor summary,#curatorNotePreview summary{cursor:pointer}
-#curatorNotePreview p{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}
+#curatorNoteEditor{border:1px solid #d5ccdf;padding:.8em 1em;margin:1.2em 0}
+#curatorNoteEditor summary{cursor:pointer}
+
+.editor-actions {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:.5rem}
+#curatorNoteEditor [type=button] {display:block;margin-top:.65rem}
+.footnote-preview {vertical-align:super;font-size:.78em;line-height:1;margin:0 .2em;padding:.12em .35em}
+.footnote-preview-text {display:block;border-inline-start:2px solid #64499a;padding:.45em .75em;margin:.4em 0;color:#463065;font-size:.9em;overflow-wrap:anywhere}
+.footnote-preview-text[hidden] {display:none}

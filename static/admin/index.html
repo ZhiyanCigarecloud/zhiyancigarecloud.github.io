@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
-<link rel="stylesheet" href="desk.css?v=dated-note20261221">
-<script type="module" src="desk.js?v=dated-note20261221"></script>
+<link rel="stylesheet" href="desk.css?v=inline-note20261221">
+<script type="module" src="desk.js?v=inline-note20261221"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -39,22 +39,24 @@
 <small id="draftStatus" role="status">草稿自动保存在此浏览器</small>
 <label>标题<input required id="title" maxlength="100" placeholder="为这篇作品命名"></label>
 <div class="row"><label>展馆<select id="hall"></select></label><label>分类<select id="category"></select></label><label>写作日期<input id="date" required type="date"></label></div>
-<div class="tools"><label for="body">正文</label><button type="button" id="pick">＋ 插入图片</button></div>
+<div class="tools"><label for="body">正文</label><div class="editor-actions"><button type="button" id="openNote">＋ 句末补记</button><button type="button" id="pick">＋ 插入图片</button></div></div>
 <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
 <small>可直接粘贴截图、复制多张图片后粘贴，或把图片拖入正文。图片会在预览中显示。</small>
 <textarea id="body" rows="13" placeholder="支持 Markdown，符号后加空格。&#10;# 大标题&#10;## 小标题&#10;&gt; 引用&#10;- 列表&#10;1. 有序列表&#10;**粗体**"></textarea>
 <details id="curatorNoteEditor" hidden>
-<summary>署日期的补记</summary>
+<summary>给选中的句子加补记</summary>
 <div>
 <label>补记日期<input type="date" id="curatorNoteDate"></label>
-<label>补记<textarea id="curatorNote" rows="5" maxlength="2400" placeholder="写给当时的自己。留空则不显示补记。"></textarea></label>
+<label>补记<textarea id="curatorNote" rows="3" maxlength="2400" placeholder="写一句带日期的补记"></textarea></label>
+<small>选中正文中的一句话，或把光标放在句末，再插入脚注。可直接编辑正文中的脚注标记和定义。</small>
+<button type="button" id="insertNote">插入脚注</button>
 </div>
 </details>
 <div class="tools"><span id="count"></span><button class="ink" id="publish">确认发布　 ↗</button></div>
 </fieldset>
 </form>
 <aside><div class="tools"><small>排版预览</small><button id="narrow">手机宽度</button></div>
-<article><h1 id="heading"></h1><div id="meta"></div><div id="paper"></div><details id="curatorNotePreview" hidden><summary id="curatorNoteLabel"></summary><p id="curatorNoteText"></p></details></article></aside>
+<article><h1 id="heading"></h1><div id="meta"></div><div id="paper"></div></article></aside>
 </div></section>
 <dialog id="draftList" aria-labelledby="draftListTitle">
 <div class="tools"><h2 id="draftListTitle">本机草稿</h2><button type="button" id="closeDrafts">关闭 ×</button></div>

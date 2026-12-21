@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import categories from './src/data/categories.json';
 import labels from './src/data/categoryLabels.json';
 import remarkWordCount, {articleHeadings} from './src/utils/wordCount';
+import datedFootnotes from './src/utils/datedFootnotes';
 import type {Options, ThemeConfig} from '@docusaurus/preset-classic';
 import type {LoadedContent} from '@docusaurus/plugin-content-docs';
 
@@ -104,7 +105,7 @@ const config: Config = {
     docs: {
       path: 'content',
       beforeDefaultRemarkPlugins: [articleHeadings],
-      remarkPlugins: [[remarkWordCount, {labels,ranks}]],
+      remarkPlugins: [[remarkWordCount, {labels,ranks}], datedFootnotes],
       routeBasePath: 'collection',
       sidebarPath: false,
       showLastUpdateAuthor: false,

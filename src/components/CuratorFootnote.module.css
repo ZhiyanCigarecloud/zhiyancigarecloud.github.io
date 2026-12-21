@@ -1,0 +1,28 @@
+.group { overflow-wrap: anywhere; }
+.marker {
+  vertical-align: super;
+  border: 1px solid var(--museum-line);
+  border-radius: .28rem;
+  background: var(--museum-surface);
+  color: var(--museum-mineral);
+  padding: .16em .38em;
+  margin-inline: .16em;
+  font: inherit;
+  font-size: .73em;
+  line-height: 1;
+  cursor: pointer;
+}
+.marker:focus-visible { outline: 2px solid var(--museum-mineral); outline-offset: 3px; }
+.note {
+  display: block;
+  margin: .55em 0;
+  padding: .5em .85em;
+  border-inline-start: 2px solid var(--museum-mineral);
+  background: var(--museum-surface);
+  color: var(--museum-night);
+  font-size: .9em;
+  line-height: 1.65;
+}
+.note[hidden] { display: none; }
+.note time { margin-inline-end: .3em; font-weight: 600; }
+.text { display: block; white-space: pre-wrap; }

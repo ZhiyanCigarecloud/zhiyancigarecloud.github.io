@@ -203,10 +203,11 @@ function openSavedDraft(id,savedDraft){
   $('title').value=savedDraft.title;
   $('body').value=savedDraft.body;
   $('date').value=savedDraft.date;
-  if(original && editing.noteEditable && typeof savedDraft.curatorNote==='string'){
+  if(!editing?.special && typeof savedDraft.curatorNote==='string'){
     $('curatorNote').value=savedDraft.curatorNote;
-    $('curatorNoteDate').value=savedDraft.curatorNoteDate||'';
+    $('curatorNoteDate').value=savedDraft.curatorNoteDate||localToday();
     $('curatorNoteEditor').open=!!savedDraft.curatorNote;
+    $('curatorNoteEditor').hidden=!savedDraft.curatorNote;
   }
   for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
   photos.clear();
@@ -856,12 +857,13 @@ function entry() {
   const label=[halls[hall],category,number].filter(Boolean).join(' · ');
   const day=date.split('-').map(Number);
   const written=date ? day[0]+'年'+day[1]+'月'+day[2]+'日' : '';
-  const blocks=value('body').split(/(\[图片\d+\])|\n[ \t]*\n+/).filter(Boolean).map(s=>s.trim()).filter(Boolean);
+  const {main,notes}=readNoteDefinitions(value('body'));
+  const blocks=main.split(/(\[图片\d+\])|\n[ \t]*\n+/).filter(Boolean).map(s=>s.trim()).filter(Boolean);
   const displayLabel=[halls[hall],displayName(hall,category),number].filter(Boolean).join(' · ');
-  return {title:value('title'),hall,category,date,number,label,displayLabel,written,blocks};
+  return {title:value('title'),hall,category,date,number,label,displayLabel,written,blocks,notes};
 }
 // Only allow the formatting we preview. Keep JSX, imports and expressions inert.
-function formatBlock(text,preview){
+function formatBlock(text,preview,notes){
   const fragment=document.createDocumentFragment();
   let group,previous;
   const lines=text.split('\n').map(line=>{
@@ -880,9 +882,17 @@ function formatBlock(text,preview){
     const formatted=body.split(/(\*\*[^*\n]+\*\*)/).map((s,i)=>{
       const bold=i%2===1;
       const raw=bold?s.slice(2,-2):s;
-      if(bold) target.appendChild(document.createElement('strong')).textContent=raw;
-      else target.append(raw);
-      return bold?'**'+escapeText(raw)+'**':escapeText(raw);
+      const container=bold?target.appendChild(document.createElement('strong')):target;
+      const value=raw.split(/(\[\^note-\d+\])/).map(part=>{
+        const note=notes.get(part.slice(2,-1));
+        if(part.startsWith('[^') && note){
+          if(preview) container.append(previewFootnote(note));
+          return part;
+        }
+        if(preview) container.append(part);
+        return escapeText(part);
+      }).join('');
+      return bold?'**'+value+'**':value;
     }).join('');
     return {type,line:prefix+formatted};
   });
@@ -894,7 +904,7 @@ function formatBlock(text,preview){
 }
 function render() {
   if (!catalog) return;
-  const {title,displayLabel,written,blocks}=entry();
+  const {title,displayLabel,written,blocks,notes}=entry();
   $('heading').textContent=title || '未命名作品';
   $('meta').textContent=displayLabel+(editing?.special ? '　'+editing.date : written?'　写于 '+written:'');
   let count=0, images=0;
@@ -903,21 +913,54 @@ function render() {
     if (photos.has(text)) {
       const img=new Image(); img.src=photos.get(text).url; img.alt=text; images++; return img;
     }
-    count+=text.replace(/\s/g,'').length;
-    return formatBlock(text,true);
+    count+=text.replace(/\[\^note-\d+\]/g,'').replace(/\s/g,'').length;
+    return formatBlock(text,true,notes);
   }));
   $('count').textContent=count+' 字符 · '+images+' 张图';
-  const note=value('curatorNote'), noteDate=value('curatorNoteDate');
-  const notePreview=$('curatorNotePreview');
-  const show=!!editing?.noteEditable && !!note;
-  notePreview.hidden=!show;
-  if(show){
-    $('curatorNoteLabel').textContent=noteDate?formatNoteDate(noteDate)+'补记':'请选择补记日期';
-    $('curatorNoteText').textContent=note;
-  }else notePreview.open=false;
 }
 $('pick').onclick = () => $('files').click();
 const bodyArea=$('body');
+let noteCaret;
+function localToday(){
+  const now=new Date();
+  return new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+}
+$('openNote').onclick=()=>{
+  if(busy || bodyArea.matches(':disabled')) return;
+  noteCaret=bodyArea.selectionEnd;
+  const panel=$('curatorNoteEditor');
+  panel.hidden=false;
+  panel.open=true;
+  if(!$('curatorNoteDate').value) $('curatorNoteDate').value=localToday();
+  $('curatorNote').focus();
+};
+$('insertNote').onclick=()=>{
+  if(busy || bodyArea.matches(':disabled')) return;
+  const note=value('curatorNote').replace(/\s*\n\s*/g,' ');
+  const date=value('curatorNoteDate');
+  if(!note || !validNoteDate(date)) return status('请填写补记内容和具体日期。');
+  const raw=bodyArea.value;
+  const at=noteCaret??bodyArea.selectionEnd;
+  const left=raw.slice(0,at).trimEnd();
+  const {main,notes}=readNoteDefinitions(raw);
+  if(!left || left.length>main.length || !left.slice(left.lastIndexOf('\n')+1).trim() ||
+    /\[图片\d+\]$/.test(left) || /\[\^note-\d*$/.test(left) || /^\s*\[\^note-\d+\]:/.test(left.slice(left.lastIndexOf('\n')+1))){
+    return status('请把光标放在正文句末，再插入补记。');
+  }
+  let number=1;
+  while(notes.has('note-'+number) || raw.includes('[^note-'+number+']')) number++;
+  const id='note-'+number;
+  const reference='[^'+id+']';
+  bodyArea.value=(raw.slice(0,left.length)+reference+raw.slice(left.length)).trimEnd()+'\n\n[^'+id+']: '+date+' '+note;
+  bodyArea.setSelectionRange(left.length+reference.length,left.length+reference.length);
+  noteCaret=undefined;
+  $('curatorNote').value='';
+  $('curatorNoteEditor').open=false;
+  saveDraft();
+  render();
+  status('已把补记插入所选句末。');
+  bodyArea.focus();
+};
 $('files').onchange=()=>insertMedia([...$('files').files],false);
 bodyArea.addEventListener('dragover',event=>{
   if(event.dataTransfer.types.includes('Files')) event.preventDefault();
@@ -1032,14 +1075,14 @@ function escapeText(s) {
   return s.replace(/^[a-zA-Z]|[!-/:-@\x5b-\x60{-~]/g, c=>'&#'+c.charCodeAt(0)+';');
 }
 function markdown(item,slug,paths) {
-  const {title,hall,category,number,date,label,written,blocks}=item;
+  const {title,hall,category,number,date,label,written,blocks,notes}=item;
   const data={title,slug:'/'+slug,museum_hall:hall,category,specimen:number,date,hide_table_of_contents:true};
   const lines=Object.entries(data).map(([k,v])=>k+': '+JSON.stringify(v));
   const body=blocks.map(s=>s==='[分隔线]' ? '<hr />' : paths.has(s) ? '!['+escapeText(title)+']('+paths.get(s)+')' :
-    formatBlock(s,false)).join('\n\n');
+    formatBlock(s,false,notes)).join('\n\n');
   const text=category==='诗歌' ? '<div className="poem">\n\n'+body+'\n\n</div>' : body;
   return ['---',...lines,'---','','<p className="writing-date">'+escapeText(label)+'　写于 <time dateTime="'+date+'">'+written+'</time></p>',
-    '',text,'','[← 返回'+escapeText(category || halls[hall])+'目录](/'+hall+'/'+(category?'?category='+encodeURIComponent(category).replaceAll('(','%28').replaceAll(')','%29'):'')+')',''].join('\n');
+    '',text,'','[← 返回'+escapeText(category || halls[hall])+'目录](/'+hall+'/'+(category?'?category='+encodeURIComponent(category).replaceAll('(','%28').replaceAll(')','%29'):'')+')',noteDefinitions(notes),''].join('\n');
 }
 function base64(blob) {
   return new Promise((resolve,reject)=>{
@@ -1056,7 +1099,8 @@ $('editor').onsubmit = async event => {
   if(item.category===createOption) return status('请先选择分类。');
   if(!item.title || (!editing?.special && !item.blocks.length)) return status('请填写标题和正文。');
   if([item.title,value('body'),value('curatorNote')].join('\n').includes(token)) return status('稿件中包含当前登录令牌，请移除后再发布。');
-  if(editing?.noteEditable && value('curatorNote') && (!/^\d{4}-\d{2}-\d{2}$/.test(value('curatorNoteDate')) || !$('curatorNoteDate').validity.valid)) return status('请填写补记的具体日期。');
+  if(!editing?.special && value('curatorNote')) return status('补记还未插入正文，请先插入脚注或清空补记编辑框。');
+  if(!editing?.special && !validDraftNotes(value('body'),item.notes)) return status('请核对脚注标记、对应定义和补记日期。');
   if(value('body').includes('[图片未复制]')) return status('还有未复制的图片，请补上图片或删除提示后发布。');
   if(item.blocks.some(b=>/^\[图片\d+\]$/.test(b) && !photos.has(b))) return status('存在失效的图片标记，请重新插入。');
   if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？原网址不变。' : '将《'+item.title+'》公开发布到'+item.displayLabel+'？文章与配图将进入公开仓库。')) return;
@@ -1148,8 +1192,8 @@ function clearEditor() {
   $('curatorNote').value=$('curatorNoteDate').value='';
   $('curatorNoteEditor').hidden=true;
   $('curatorNoteEditor').open=false;
-  $('curatorNotePreview').hidden=true;
-  $('curatorNotePreview').open=false;
+  $('openNote').hidden=false;
+  noteCaret=undefined;
   $('fields').disabled=false;
   for(const id of ['date','hall','category','body','pick']) $(id).disabled=false;
   $('original').hidden=$('notice').hidden=true;
@@ -1202,37 +1246,157 @@ function noteFromSource(source){
   return {noteEditable:false};
 }
 
-function withNote(source,note,noteDate){
-  const end=source.indexOf('\n---\n',4);
-  const header=source.slice(0,end).replace(/\ncurator_note(?:_date)?:[^\n]*/g,'');
-  const fields=note?'\ncurator_note: '+JSON.stringify(note)+'\ncurator_note_date: '+JSON.stringify(noteDate):'';
-  return header+fields+source.slice(end);
+const noteReference=/\[\^(note-\d+)\]/g;
+const noteDefinition=/^\[\^(note-\d+)\]:[ \t]+(\d{4}-\d{2}-\d{2})[ \t]+(.+)$/gm;
+const noteTail=/(?:\n{2,}\[\^note-\d+\]:[ \t]+\d{4}-\d{2}-\d{2}[ \t]+[^\n]+)+\n*$/;
+
+function validNoteDate(date){
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const parsed=new Date(date+'T00:00:00Z');
+  return !Number.isNaN(parsed.getTime())&&parsed.toISOString().slice(0,10)===date;
+}
+
+function readNoteDefinitions(body){
+  const notes=new Map();
+  const main=body.replace(noteDefinition,(_,id,date,text)=>{
+    notes.set(id,{id,date,text:text.trim(),number:0});
+    return '';
+  }).trim();
+  let number=0;
+  for(const match of main.matchAll(noteReference)){
+    const note=notes.get(match[1]);
+    if(note&&!note.number) note.number=++number;
+  }
+  return {main,notes};
+}
+
+function validDraftNotes(body,notes){
+  const {main}=readNoteDefinitions(body);
+  const definitionCount=[...body.matchAll(/^\[\^note-\d+\]:/gm)].length;
+  return definitionCount===notes.size && [...notes.values()].every(note=>note.number && validNoteDate(note.date)) &&
+    [...main.matchAll(noteReference)].every(match=>notes.has(match[1]));
+}
+
+function noteDefinitions(notes){
+  const definitions=[...notes.values()].filter(note=>note.number)
+    .map(note=>'[^'+note.id+']: '+note.date+' '+escapeText(note.text));
+  return definitions.length?'\n\n'+definitions.join('\n\n'):'';
+}
+
+function previewFootnote(note){
+  const group=document.createElement('span'),trigger=document.createElement('button'),text=document.createElement('span');
+  trigger.type='button';
+  trigger.className='footnote-preview';
+  trigger.textContent=String(note.number);
+  trigger.setAttribute('aria-label','补记 '+note.number+'，'+formatNoteDate(note.date));
+  trigger.setAttribute('aria-expanded','false');
+  text.className='footnote-preview-text';
+  text.hidden=true;
+  text.textContent=formatNoteDate(note.date)+'补记　'+note.text;
+  trigger.onclick=()=>{
+    text.hidden=!text.hidden;
+    trigger.setAttribute('aria-expanded',String(!text.hidden));
+  };
+  group.append(trigger,text);
+  return group;
+}
+
+function withoutReferences(body,notes){
+  let plain='',cursor=0;
+  const references=[];
+  for(const match of body.matchAll(noteReference)){
+    if(!notes.has(match[1])) continue;
+    plain+=body.slice(cursor,match.index);
+    references.push({offset:plain.length,marker:match[0]});
+    cursor=match.index+match[0].length;
+  }
+  return {plain:plain+body.slice(cursor),references};
+}
+
+const entryImage=/!\[[^\n]*?\]\((\/img\/entries\/[\w.-]+)\)/g;
+const entityPattern=/&#(\d{1,7});/g;
+function decodeEntities(text){
+  return text.replace(entityPattern,(entity,code)=>+code<=0x10ffff?String.fromCodePoint(+code):entity);
+}
+
+// Match the editor's plain-text view to source offsets without rewriting the
+// author's spacing, Markdown or image links when only a note is changed.
+function sourceOffsets(raw){
+  const tokens=/!\[[^\n]*?\]\((\/img\/entries\/[\w.-]+)\)|^<hr[ \t]*\/>$| +(?=\n)|&#\d{1,7};/gm;
+  let text='',cursor=0,image=0;
+  const offsets=[0];
+  function literal(end){
+    while(cursor<end){
+      text+=raw[cursor++];
+      offsets.push(cursor);
+    }
+  }
+  for(const token of raw.matchAll(tokens)){
+    literal(token.index);
+    cursor=token.index+token[0].length;
+    if(token[0].startsWith(' ')) continue;
+    const visible=token[1]?'[图片'+(++image)+']':token[0].startsWith('<hr')?'[分隔线]':decodeEntities(token[0]);
+    text+=visible;
+    for(let i=0;i<visible.length;i++) offsets.push(cursor);
+  }
+  literal(raw.length);
+  const leading=text.length-text.trimStart().length;
+  const plain=text.trim();
+  return {plain,offsets:offsets.slice(leading,leading+plain.length+1)};
+}
+
+function serializeNotesOnly(item,source){
+  if(!editing.sourceBody || editing.date!==item.date || editing.hall!==item.hall || editing.category!==item.category) return;
+  const {main,notes}=readNoteDefinitions(value('body'));
+  const desired=withoutReferences(main,notes);
+  const previous=editing.sourceBody;
+  if(!notes.size&&!previous.notes.size) return;
+  const raw=withoutReferences(previous.raw,previous.notes).plain;
+  const mapping=sourceOffsets(raw);
+  if(mapping.plain!==desired.plain) return;
+  let body=raw;
+  for(const ref of [...desired.references].reverse()){
+    const offset=mapping.offsets[ref.offset];
+    body=body.slice(0,offset)+ref.marker+body.slice(offset);
+  }
+  const [before]=source.split('\n---\n',1);
+  const previousHeader=editing.source.slice(0,editing.source.indexOf('\n---\n',4));
+  const delta=before.length-previousHeader.length;
+  const withoutTail=source.replace(noteTail,'\n');
+  return (withoutTail.slice(0,previous.start+delta)+body+withoutTail.slice(previous.end+delta)).trimEnd()+noteDefinitions(notes)+'\n';
 }
 
 function serialize(item,slug,paths) {
   if(!editing) return markdown(item,slug,paths);
   const {source,initial,special}=editing;
   const retitled=item.title===editing.title?source:source.replace(/^title:.*$/m,()=> 'title: '+JSON.stringify(item.title));
-  const note=value('curatorNote');
-  const noteDate=note?value('curatorNoteDate'):'';
-  const noteChanged=editing.noteEditable && (note!==editing.note || noteDate!==editing.noteDate);
-  const updated=noteChanged?withNote(retitled,note,noteDate):retitled;
+  if(special) return retitled;
   const bodyUnchanged=initial===value('body') && editing.date===item.date &&
     editing.hall===item.hall && editing.category===item.category;
-  if(special || (bodyUnchanged && (noteChanged || !/^(?:&#35;|&#62;|&#45; |&#42; |&#43; |\d+&#46; )/m.test(source)))) return updated;
+  if(bodyUnchanged) return retitled;
+  const notesOnly=serializeNotesOnly(item,retitled);
+  if(notesOnly!==undefined) return notesOnly;
   const next=markdown(item,slug,paths);
   const end='\n---\n';
-  const front=updated.slice(0,updated.indexOf(end,4)).replace(/^(museum_hall|category|specimen|date):.*$/gm,(_,k)=>
+  const front=retitled.slice(0,retitled.indexOf(end,4)).replace(/^(museum_hall|category|specimen|date):.*$/gm,(_,k)=>
     k+': '+JSON.stringify(({museum_hall:item.hall,category:item.category,specimen:item.number,date:item.date})[k]));
   return front+next.slice(next.indexOf(end,4));
 }
 
 function readEntry(record,source) {
-  const parts=source.match(/^---\n[\s\S]*?\n---\n\s*<p className="writing-date">[^\n]*<\/p>\s*([\s\S]*?)\s*\[← 返回[^\n]+\]\([^\n]+\)\s*$/);
+  const tail=source.match(noteTail)?.[0]||'';
+  const originalBody=tail?source.slice(0,-tail.length):source;
+  const parts=originalBody.match(/^---\n[\s\S]*?\n---\n\s*<p className="writing-date">[^\n]*<\/p>\s*([\s\S]*?)\s*\[← 返回[^\n]+\]\([^\n]+\)\s*$/d);
   const assets=new Map();
   let body=parts?.[1]||'';
-  if(body.startsWith('<div className="poem">')) body=body.replace(/^<div className="poem">\s*/,'').replace(/\s*<\/div>$/,'');
-  body=body.replace(/!\[[^\n]*?\]\((\/img\/entries\/[\w.-]+)\)/g,(_,path)=>{
+  let bodyStart=parts?.indices[1][0];
+  const poem=body.match(/^<div className="poem">\s*/);
+  if(poem){
+    bodyStart+=poem[0].length;
+    body=body.slice(poem[0].length).replace(/\s*<\/div>$/,'');
+  }
+  const sourceBody=parts?{raw:body,start:bodyStart,end:bodyStart+body.length,notes:readNoteDefinitions(tail).notes}:null;
+  body=body.replace(entryImage,(_,path)=>{
     const marker='[图片'+(assets.size+1)+']';
     const local=recentImages.get(path);
     assets.set(marker,{path,blob:local,url:local?URL.createObjectURL(local):path});
@@ -1240,8 +1404,8 @@ function readEntry(record,source) {
   }).replace(/^<hr\s*\/>$/gm,'[分隔线]');
   const special=!parts || record.path.endsWith('.mdx') || !/^\d{4}-\d\d-\d\d$/.test(record.date) ||
     /<\/?[a-zA-Z]|^\x60\x60\x60/m.test(body);
-  const initial=special?'':body.replace(/ +\n/g,'\n').replace(/&#(\d{1,7});/g,(entity,code)=>+code<=0x10ffff?String.fromCodePoint(+code):entity).trim();
-  return {...record,record,source,initial,assets,special,...noteFromSource(source)};
+  const initial=special?'':decodeEntities(body.replace(/ +\n/g,'\n')+tail).trim();
+  return {...record,record,source,sourceBody,initial,assets,special,...noteFromSource(source)};
 }
 function validPath(r) {
   if(!/^content\/(wild|amber|fragments|strata)\/[\w-]+\.mdx?$/.test(r.path)) throw Error('无法确认文章路径，已停止操作。');
@@ -1277,13 +1441,11 @@ function showEditing(r,draft,baseSha){
   categories(r.category);
   $('title').value=r.title;
   $('body').value=draft.initial;
-  $('curatorNoteEditor').hidden=!draft.noteEditable;
+  $('openNote').hidden=draft.special;
+  $('curatorNoteEditor').hidden=true;
   $('curatorNoteEditor').open=false;
-  if(draft.noteEditable){
-    const now=new Date();
-    $('curatorNote').value=draft.note;
-    $('curatorNoteDate').value=draft.noteDate||new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-  }
+  $('curatorNote').value=draft.note||'';
+  $('curatorNoteDate').value=draft.noteDate||localToday();
   $('date').value=draft.special?'':r.date;
   for(const [id,photo] of draft.assets) photos.set(id,photo);
   $('mode').textContent='EDIT　 /　 编辑馆藏 · '+r.number;
@@ -1293,7 +1455,7 @@ function showEditing(r,draft,baseSha){
   $('notice').textContent='保留原网址。更换展馆或分类后，按新分类重新编号。';
   if(draft.special) {
     for(const id of ['date','hall','category','body','pick']) $(id).disabled=true;
-    $('notice').textContent=draft.noteEditable?'这篇使用专用排版，此处可修改标题和补记。':'这篇使用专用排版，此处可修改标题。';
+    $('notice').textContent='这篇使用专用排版。要在句末加脚注，请编辑 Markdown 原稿。';
     const a=document.createElement('a');
     a.href='https://github.com/'+repo.slice(7)+'/edit/main/'+r.path;
     a.textContent='在 GitHub 编辑原稿 ↗';a.rel='noopener';a.target='_blank';
