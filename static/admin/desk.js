@@ -45,6 +45,137 @@ function useCatalog(latest, preferred) {
 async function sync() {
   useCatalog(await deployedCatalog(),value('category') || '诗歌');
 }
+const draftKey='current';
+let draftDatabase, draftRevision=null, draftSaved=false, draftPending=0;
+let draftQueue=Promise.resolve();
+let draftChange=0;
+
+function openDraftDatabase(){
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('museum.drafts',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('drafts');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+    request.onblocked=()=>reject(Error('本机草稿库正在被其他页面使用。'));
+  });
+}
+
+function readDraft(db){
+  return new Promise((resolve,reject)=>{
+    const request=db.transaction('drafts').objectStore('drafts').get(draftKey);
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+
+function updateDraft(snapshot){
+  const revision=crypto.randomUUID();
+  return new Promise((resolve,reject)=>{
+    const transaction=draftDatabase.transaction('drafts','readwrite');
+    const store=transaction.objectStore('drafts');
+    const previous=store.get(draftKey);
+    let conflict=false;
+    previous.onsuccess=()=>{
+      if((previous.result?.revision ?? null)!==draftRevision){
+        conflict=true;
+        transaction.abort();
+      }else if(snapshot){
+        store.put({...snapshot,revision},draftKey);
+      }else{
+        store.delete(draftKey);
+      }
+    };
+    transaction.oncomplete=()=>{
+      draftRevision=snapshot?revision:null;
+      resolve();
+    };
+    transaction.onabort=()=>reject(conflict?
+      Error('另一个工作台标签页已更新本机草稿。此页内容仍在，可先处理两个标签页的稿件。'):
+      Error('本机草稿保存失败，请检查浏览器的存储权限或可用空间。'));
+  });
+}
+
+function draftMessage(message){
+  if($('draftStatus').textContent!==message) $('draftStatus').textContent=message;
+}
+
+function queueDraft(snapshot){
+  const change=++draftChange;
+  draftPending++;
+  draftSaved=false;
+  if(snapshot) draftMessage('正在保存本机草稿…');
+  draftQueue=draftQueue.then(async()=>{
+    try {
+      if(!draftDatabase) throw Error('无法使用本机草稿存储，当前稿件仍在此页。');
+      await updateDraft(snapshot);
+      if(change===draftChange){
+        draftSaved=!!snapshot;
+        draftMessage(snapshot?'草稿已保存到此浏览器':'草稿自动保存在此浏览器');
+      }
+    }catch(error){
+      if(change===draftChange) draftMessage(error.message);
+    }finally{
+      draftPending--;
+    }
+  });
+  return draftQueue;
+}
+
+function saveDraft(){
+  dirty=true;
+  const title=$('title').value, body=$('body').value;
+  const text=title+'\n'+body;
+  if((token&&text.includes(token))||/\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}/.test(text)){
+    draftChange++;
+    draftSaved=false;
+    draftMessage('草稿含有 GitHub 令牌，请移除后再自动保存。');
+    return;
+  }
+  const markers=new Set(body.match(/\[图片\d+\]/g)||[]);
+  const images=[...photos].filter(([marker])=>markers.has(marker))
+    .map(([marker,{blob,path,upload}])=>[marker,{blob,path,upload}]);
+  queueDraft({
+    title,body,hall:value('hall'),category:value('category'),date:$('date').value,
+    images,original:editing&&{record:editing.record,source:editing.source,baseSha:editing.baseSha},
+  });
+}
+
+async function restoreDraft(){
+  try {
+    const db=await openDraftDatabase();
+    const savedDraft=await readDraft(db);
+    draftDatabase=db;
+    db.onversionchange=()=>{db.close(); draftDatabase=null; draftSaved=false;};
+    if(!savedDraft) return;
+    draftRevision=savedDraft.revision;
+    if(savedDraft.original){
+      const {record,source,baseSha}=savedDraft.original;
+      validPath(record);
+      showEditing(record,readEntry(record,source),baseSha);
+    }
+    $('hall').value=savedDraft.hall;
+    categories(savedDraft.category);
+    if(savedDraft.category && value('category')!==savedDraft.category){
+      const placeholder=new Option('请选择分类',createOption,true,true);
+      placeholder.disabled=true;
+      $('category').prepend(placeholder);
+    }
+    $('title').value=savedDraft.title;
+    $('body').value=savedDraft.body;
+    $('date').value=savedDraft.date;
+    for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
+    photos.clear();
+    for(const [marker,photo] of savedDraft.images){
+      photos.set(marker,{...photo,url:photo.blob?URL.createObjectURL(photo.blob):photo.path});
+    }
+    dirty=draftSaved=true;
+    draftMessage(photos.size?'已恢复本机草稿和配图':'已恢复本机草稿');
+  }catch{
+    draftDatabase=null;
+    draftMessage('无法读取本机草稿存储，暂时无法自动保存。');
+  }
+}
+
 const vault='museum.token.v1';
 let saved;
 try { saved=localStorage.getItem(vault); } catch { $('remember').disabled=true; }
@@ -96,6 +227,7 @@ $('login').onsubmit = async event => {
       const encrypted=await vaultToken(password,null);
       try {localStorage.setItem(vault,encrypted);} catch {throw Error('浏览器不允许保存，请取消勾选后登录。');}
     }
+    await restoreDraft();
     $('gate').hidden = true;
     $('exit').hidden = $('desk').hidden = false;
     status('');
@@ -103,12 +235,18 @@ $('login').onsubmit = async event => {
   } catch(e) { token = ''; status(e.message); }
   finally {button.disabled = $('forget').disabled = $('remember').disabled = false;}
 };
-$('exit').onclick = () => {
-  if (dirty && !confirm('退出会清空未发布的稿件，确定退出？')) return;
+$('exit').onclick = async () => {
+  if(busy) return;
+  $('exit').disabled=true;
+  await draftQueue;
+  if(dirty && !draftSaved && !confirm('最新草稿未能保存，退出后可能丢失这次修改。确定退出？')){
+    $('exit').disabled=false;
+    return;
+  }
   try { localStorage.removeItem(vault); } catch {} token = ''; dirty = false; $('editor').reset(); location.reload();
 };
 window.addEventListener('beforeunload', e => {
-  if (dirty) {e.preventDefault(); e.returnValue = true;}
+  if(dirty && !draftSaved) {e.preventDefault(); e.returnValue = true;}
 });
 window.addEventListener('pagehide', () => {token = '';});
 window.addEventListener('pageshow', e => {if(e.persisted) location.reload();});
@@ -307,7 +445,9 @@ $('categoryForm').onsubmit = async event => {
     }
     const sha=await commitFiles(head,files,halls[hall]+(renameId?'将「'+old+'」改为':'新增分类')+'「'+name+'」');
     catalog={...catalog,sha,categories:updated,labels};
-    categories(renameId?selected:id); render(); $('newCategory').close();
+    categories(renameId?selected:id);
+    if(dirty) saveDraft();
+    render(); $('newCategory').close();
     if(renameId) {
       categoryRows();
       $('categoryStatus').textContent='已将「'+old+'」改为「'+name+'」，部署后生效。';
@@ -319,8 +459,8 @@ $('categoryForm').onsubmit = async event => {
 };
 const now = new Date();
 $('date').value = new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
-$('hall').onchange = () => {categories(); render();};
-$('editor').oninput = e => {if(e.target === $('category') && value('category')===createOption) return; dirty = true; render();};
+$('hall').onchange = () => {categories(); saveDraft(); render();};
+$('editor').oninput = e => {if(e.target === $('hall') || (e.target === $('category') && value('category')===createOption)) return; saveDraft(); render();};
 $('narrow').onclick = () => {
   const narrow = document.querySelector('article').classList.toggle('narrow');
   $('narrow').textContent = narrow ? '恢复宽度' : '手机宽度';
@@ -455,6 +595,8 @@ async function insertMedia(parts,replace,missing=0){
   const start=replace?bodyArea.selectionStart:bodyArea.selectionEnd;
   const end=bodyArea.selectionEnd;
   const pending=new Map();
+  let imageNumber=0;
+  for(const marker of photos.keys()) imageNumber=Math.max(imageNumber,Number(marker.slice(3,-1)));
   $('fields').disabled=$('exit').disabled=busy=true;
   status('正在处理图片…');
   try {
@@ -472,7 +614,7 @@ async function insertMedia(parts,replace,missing=0){
       bitmap.close();
       const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.91));
       if(!blob) throw Error('无法转换图片，请更换图片重试。');
-      const marker='[图片'+(photos.size+pending.size+1)+']';
+      const marker='[图片'+(++imageNumber)+']';
       pending.set(marker,{blob,url:URL.createObjectURL(blob)});
       output.push('\n\n'+marker+'\n\n');
     }
@@ -480,7 +622,7 @@ async function insertMedia(parts,replace,missing=0){
     if(!text) return;
     bodyArea.setRangeText(text,start,end,'end');
     for(const [marker,photo] of pending) photos.set(marker,photo);
-    dirty=true;
+    saveDraft();
     status(missing?missing+' 张图片只有链接，未能复制。请复制图片本身或批量拖入图片。':
       '已插入 '+pending.size+' 张图片，移动正文中的标记可调整位置。');
   } catch(e) {
@@ -546,6 +688,7 @@ $('editor').onsubmit = async event => {
       paths.set(marker,photo.upload.path);
       tree.push({path:'static'+photo.upload.path,mode:'100644',type:'blob',sha:photo.upload.sha});
     }
+    if(dirty && tree.length) saveDraft();
     status('正在提交馆藏…');
     const path=editing?.path || 'content/'+item.hall+'/'+slug+'.md';
     let content;
@@ -574,6 +717,7 @@ $('editor').onsubmit = async event => {
     catalog.entries=[record,...catalog.entries.filter(r=>r.path!==path)];
     recount();
     dirty=false;
+    if(draftRevision || draftPending) await queueDraft(null);
     status('已提交，等待网站构建。');
     for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['文章地址','/collection/'+slug+'/']]) {
       const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
@@ -600,6 +744,7 @@ function recount() {
 }
 function linkTo(r) {return '/collection/'+encodeURIComponent(r.slug)+'/';}
 function clearEditor() {
+  if(draftRevision || draftPending) queueDraft(null);
   for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
   photos.clear();
   editing=null;
@@ -612,7 +757,7 @@ function clearEditor() {
   $('publish').textContent='确认发布　 ↗';
   status('');
 }
-function discard() {return !dirty || confirm('放弃编辑区未保存的修改？');}
+function discard() {return !dirty || confirm('放弃当前草稿并清除本机副本？');}
 function newEntry() {
   if(busy || !discard()) return;
   clearEditor();
@@ -644,7 +789,7 @@ function readEntry(record,source) {
   body=body.replace(/!\[[^\n]*?\]\((\/img\/entries\/[\w.-]+)\)/g,(_,path)=>{
     const marker='[图片'+(assets.size+1)+']';
     const local=recentImages.get(path);
-    assets.set(marker,{path,url:local?URL.createObjectURL(local):path});
+    assets.set(marker,{path,blob:local,url:local?URL.createObjectURL(local):path});
     return marker;
   }).replace(/^<hr\s*\/>$/gm,'[分隔线]');
   const special=!parts || record.path.endsWith('.mdx') || !/^\d{4}-\d\d-\d\d$/.test(record.date) ||
@@ -666,27 +811,7 @@ async function loadEntry(r,justSaved) {
     if(!source.startsWith('---\n') || !/^title:/m.test(source)) throw Error('文章格式异常，未载入。');
     const draft=readEntry(r,source);
     clearEditor();
-    editing={...draft,baseSha};
-    $('hall').value=r.hall;
-    categories(r.category);
-    $('title').value=r.title;
-    $('body').value=draft.initial;
-    $('date').value=draft.special?'':r.date;
-    for(const [id,photo] of draft.assets) photos.set(id,photo);
-    $('mode').textContent='EDIT　 /　 编辑馆藏 · '+r.number;
-    $('publish').textContent='保存修改　 ↗';
-    $('original').href=linkTo(r);
-    $('original').hidden=$('notice').hidden=false;
-    $('notice').textContent='保留原网址。更换展馆或分类后，按新分类重新编号。';
-    if(draft.special) {
-      for(const id of ['date','hall','category','body','pick']) $(id).disabled=true;
-      $('notice').textContent='这篇使用专用排版，此处可修改标题。';
-      const a=document.createElement('a');
-      a.href='https://github.com/'+repo.slice(7)+'/edit/main/'+r.path;
-      a.textContent='在 GitHub 编辑原稿 ↗';a.rel='noopener';a.target='_blank';
-      $('notice').append(a);
-      $('body').value='专用排版 · 请点击「查看原文」查看完整内容。';
-    }
+    showEditing(r,draft,baseSha);
     render();
     $('library').close();
     $('title').focus();
@@ -695,6 +820,29 @@ async function loadEntry(r,justSaved) {
     else status(e.message);
   }
   finally {busy=false;}
+}
+function showEditing(r,draft,baseSha){
+  editing={...draft,baseSha};
+  $('hall').value=r.hall;
+  categories(r.category);
+  $('title').value=r.title;
+  $('body').value=draft.initial;
+  $('date').value=draft.special?'':r.date;
+  for(const [id,photo] of draft.assets) photos.set(id,photo);
+  $('mode').textContent='EDIT　 /　 编辑馆藏 · '+r.number;
+  $('publish').textContent='保存修改　 ↗';
+  $('original').href=linkTo(r);
+  $('original').hidden=$('notice').hidden=false;
+  $('notice').textContent='保留原网址。更换展馆或分类后，按新分类重新编号。';
+  if(draft.special) {
+    for(const id of ['date','hall','category','body','pick']) $(id).disabled=true;
+    $('notice').textContent='这篇使用专用排版，此处可修改标题。';
+    const a=document.createElement('a');
+    a.href='https://github.com/'+repo.slice(7)+'/edit/main/'+r.path;
+    a.textContent='在 GitHub 编辑原稿 ↗';a.rel='noopener';a.target='_blank';
+    $('notice').append(a);
+    $('body').value='专用排版 · 请点击「查看原文」查看完整内容。';
+  }
 }
 function filterOptions() {
   const hall=value('filterHall');
