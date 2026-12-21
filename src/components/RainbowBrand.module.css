@@ -1,0 +1,28 @@
+.icon {touch-action:manipulation; user-select:none;}
+.rainbow {
+  --red:#db3348; --orange:#dc6115; --gold:#b98700;
+  --green:#07834f; --blue:#2166cb; --violet:#8346c3;
+}
+:global(html[data-theme="dark"]) .rainbow {
+  --red:#ff7582; --orange:#ff9c51; --gold:#ffda55;
+  --green:#56da96; --blue:#70baff; --violet:#c598ff;
+}
+.rainbow .icon.icon {filter:none; mix-blend-mode:normal;}
+.rainbow .title {
+  background:linear-gradient(90deg,var(--red) 5%,var(--orange) 23%,var(--gold) 39%,var(--green) 57%,var(--blue) 76%,var(--violet) 95%);
+  background-clip:text;
+  -webkit-background-clip:text;
+  color:transparent;
+}
+@media (forced-colors:active) {
+  .rainbow .title {color:LinkText;}
+}
+
+@media(max-width:600px) {
+  :global(.museum-header):has(.icon) {padding-inline:0; column-gap:9px;}
+}
+@media(max-width:360px) {
+  :global(.museum-header):has(.icon) {width:calc(100% - 24px); column-gap:6px;}
+  :global(.museum-header) .title {font-size:12px; letter-spacing:-.03em;}
+  :global(.museum-header):has(.icon) :global(.menu-toggle) {padding-left:6px;}
+}

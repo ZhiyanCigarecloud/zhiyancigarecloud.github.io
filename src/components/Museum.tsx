@@ -8,6 +8,7 @@ import {useLocation, useHistory} from '@docusaurus/router';
 import {usePluginData} from '@docusaurus/useGlobalData';
 import {halls, tips, updated, type HallId} from '../data/museum';
 import {paginate} from '../utils/pagination';
+import styles from './RainbowBrand.module.css';
 import ThemeToggle from './ThemeToggle';
 import {selectCategory} from '../utils/categories';
 
@@ -17,14 +18,57 @@ export function DateLabel({date = updated, label = '更新于'}: {date?: string;
   return <span className="date-label">{label} <time dateTime={date}>{year}年{Number(month)}月{day ? `${Number(day)}日` : ''}</time></span>;
 }
 
+function MuseumBrand(){
+  const history=useHistory();
+  const {pathname}=useLocation();
+  const brandImage=useBaseUrl('/img/brand-origami-rex.png');
+  const [rainbow,setRainbow]=useState(false);
+  const taps=useRef(0);
+  const timer=useRef<number | undefined>(undefined);
+  useEffect(()=>{
+    try { setRainbow(sessionStorage.getItem('museum.rainbow')==='yes'); } catch {}
+    return ()=>{window.clearTimeout(timer.current); taps.current=0;};
+  },[pathname]);
+  function tap(event:React.MouseEvent){
+    if(event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    window.clearTimeout(timer.current);
+    if(++taps.current===6){
+      taps.current=0;
+      setRainbow(!rainbow);
+      try { sessionStorage.setItem('museum.rainbow',rainbow?'no':'yes'); } catch {}
+      return;
+    }
+    timer.current=window.setTimeout(()=>{
+      const single=taps.current===1;
+      taps.current=0;
+      if(single){
+        if(pathname==='/') window.scrollTo(0,0);
+        else history.push('/');
+      }
+    },550);
+  }
+  return <Link to="/" className={rainbow?'museum-brand '+styles.rainbow:'museum-brand'}
+    aria-label="纸烟的博物馆奇妙夜，返回首页" draggable={false}>
+    {rainbow ? <svg className={'museum-brand-symbol '+styles.icon} viewBox="0 0 256 256" width="44" height="44" aria-hidden="true" onClick={tap}>
+      <path fill="var(--red)" d="M184 42 235 53 243 68 241 70 200 76 236 92 229 100 186 92 171 65Z"/>
+      <path fill="var(--orange)" d="M179 42 166 63 182 103 177 119 170 106 148 84 157 56Z"/>
+      <path fill="var(--gold)" d="M178 122 194 124 199 134 196 146 190 130 173 134Z"/>
+      <path fill="var(--green)" d="M144 87 168 108 176 123 158 154 148 130 102 111Z"/>
+      <path fill="var(--blue)" d="M101 113 145 137 157 161 122 189 129 203 151 209 166 215 111 215 102 188 121 161 107 149Z"/>
+      <path fill="var(--violet)" d="M13 153 99 112 102 145Z"/>
+    </svg> : <img className={'museum-brand-symbol '+styles.icon} src={brandImage} width="44" height="44" alt="" aria-hidden="true" draggable={false} onClick={tap}/>}
+    <span className={'museum-brand-text '+styles.title}>纸烟的博物馆奇妙夜</span>
+  </Link>;
+}
+
 export function MuseumHeader() {
   const dialog = useRef<HTMLDialogElement>(null);
   const close = () => dialog.current?.close();
   const {pathname} = useLocation();
   const isHome = pathname === '/';
-  const brandImage = useBaseUrl('/img/brand-origami-rex.png');
   return <header className="museum-header">
-    <Link to="/" className="museum-brand" aria-label="纸烟的博物馆奇妙夜，返回首页"><img className="museum-brand-symbol" src={brandImage} width="44" height="44" alt="" aria-hidden="true" /><span className="museum-brand-text">纸烟的博物馆奇妙夜</span></Link>
+    <MuseumBrand />
     {!isHome && <><nav className="desktop-navigation" aria-label="主要导航">
       <Link to="/" aria-current={isHome ? 'page' : undefined}>首页</Link>
       <Link to="/halls/" aria-current={pathname === '/halls/' ? 'page' : undefined}>四馆简介</Link>
