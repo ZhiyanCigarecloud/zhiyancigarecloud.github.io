@@ -1,3 +1,5 @@
+import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=20261221';
+
 if (window.top !== window.self || !window.isSecureContext) {
   document.body.replaceChildren('请通过 HTTPS 在独立窗口中打开馆长工作台。');
   throw Error('Secure top-level page required');
@@ -53,18 +55,20 @@ let draftChange=0;
 function draftSummary(id, snapshot, revision){
   return {
     id,revision,title:snapshot.title.trim(),hall:snapshot.hall,category:snapshot.category,
-    imageCount:snapshot.images.length,updatedAt:Date.now(),isEdit:!!snapshot.original,
+    imageCount:snapshot.images.length,updatedAt:Date.now(),isEdit:!!snapshot.original,conflict:!!snapshot.conflict,
   };
 }
 
 function openDraftDatabase(){
   return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('museum.drafts',2);
+    const request=indexedDB.open('museum.drafts',3);
     request.onupgradeneeded=event=>{
       const db=request.result;
       if(!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts');
-      const index=db.createObjectStore('draftIndex',{keyPath:'id'});
-      db.createObjectStore('login');
+      const index=db.objectStoreNames.contains('draftIndex')?
+        request.transaction.objectStore('draftIndex'):db.createObjectStore('draftIndex',{keyPath:'id'});
+      if(!db.objectStoreNames.contains('login')) db.createObjectStore('login');
+      db.createObjectStore('draftCloud',{keyPath:'id'});
       if(event.oldVersion===1){
         const old=request.transaction.objectStore('drafts').get('current');
         old.onsuccess=()=>{
@@ -97,7 +101,7 @@ function rememberDraft(id){
 function updateDraft(id,snapshot,expectedRevision){
   const revision=crypto.randomUUID();
   return new Promise((resolve,reject)=>{
-    const transaction=draftDatabase.transaction(['drafts','draftIndex'],'readwrite');
+    const transaction=draftDatabase.transaction(['drafts','draftIndex','draftCloud'],'readwrite');
     const store=transaction.objectStore('drafts');
     const index=transaction.objectStore('draftIndex');
     const previous=store.get(id);
@@ -110,6 +114,9 @@ function updateDraft(id,snapshot,expectedRevision){
         store.put({...snapshot,revision},id);
         index.put(draftSummary(id,snapshot,revision));
       }else{
+        const cloud=transaction.objectStore('draftCloud');
+        const cached=cloud.get(id);
+        cached.onsuccess=()=>cloud.put({...cached.result,id,deleteRevision:revision,deletedLocalRevision:previous.result?.revision});
         store.delete(id);
         index.delete(id);
       }
@@ -137,6 +144,7 @@ function queueDraft(snapshot){
     try {
       if(!draftDatabase) throw Error('无法使用本机草稿存储，当前稿件仍在此页。');
       draftRevision=await updateDraft(id,snapshot,draftRevision);
+      scheduleCloud();
       if(snapshot) rememberDraft(id);
       else {
         activeDraftId=null;
@@ -248,7 +256,7 @@ async function renderDraftList(){
     item.className='record';
     title.textContent=row.title||'未命名草稿';
     const labels=[halls[row.hall],displayName(row.hall,row.category),row.isEdit?'馆藏修改':'新增馆藏',
-      row.imageCount+' 张图',formatTime.format(row.updatedAt)];
+      row.imageCount+' 张图',row.conflict?'并发修改副本':'',formatTime.format(row.updatedAt)];
     meta.textContent=labels.filter(Boolean).join(' · ');
     info.append(title,meta);
     const open=document.createElement('button'),remove=document.createElement('button');
@@ -287,6 +295,7 @@ async function removeLocalDraft(row){
   try {
     await draftQueue;
     await updateDraft(row.id,null,row.id===activeDraftId?draftRevision:row.revision);
+    scheduleCloud();
     if(row.id===activeDraftId) blankEditor();
     await renderDraftList();
   }catch(error){
@@ -307,6 +316,166 @@ $('showDrafts').onclick=async()=>{
 };
 $('closeDrafts').onclick=()=>{if(!busy)$('draftList').close();};
 $('draftList').oncancel=event=>{if(busy)event.preventDefault();};
+
+let cloudTimer,cloudJob,cloudController;
+let cloudConflict=false;
+
+function scheduleCloud(delay=2200){
+  clearTimeout(cloudTimer);
+  if(token && draftDatabase) cloudTimer=setTimeout(()=>syncCloud(),delay);
+}
+
+function writeCloudState(id,sha,revision){
+  return new Promise((resolve,reject)=>{
+    const transaction=draftDatabase.transaction('draftCloud','readwrite');
+    const store=transaction.objectStore('draftCloud');
+    const previous=store.get(id);
+    previous.onsuccess=()=>{
+      const state=previous.result;
+      const pending=state?.deleteRevision && state.deleteRevision!==revision;
+      store.put({id,sha,revision,...(pending?{
+        deleteRevision:state.deleteRevision,deletedLocalRevision:state.deletedLocalRevision,
+      }:{})});
+    };
+    transaction.oncomplete=()=>resolve();
+    transaction.onabort=()=>reject(transaction.error);
+  });
+}
+
+function cloudVersion(state){
+  return [state?.sha,state?.revision,state?.deleteRevision].join('/');
+}
+
+async function adoptRemote(id,sha,remote,observed,known,fork){
+  if(id===activeDraftId && (busy || !draftSaved)) return false;
+  const copy=fork?{...observed,revision:crypto.randomUUID(),conflict:true}:null;
+  const copyId=copy?crypto.randomUUID():null;
+  const applied=await new Promise((resolve,reject)=>{
+    const tx=draftDatabase.transaction(['drafts','draftIndex','draftCloud'],'readwrite');
+    const drafts=tx.objectStore('drafts'),index=tx.objectStore('draftIndex'),metadata=tx.objectStore('draftCloud');
+    const localRead=drafts.get(id),stateRead=metadata.get(id);
+    let committed=false;
+    stateRead.onsuccess=()=>{
+      if(localRead.result?.revision!==observed?.revision || cloudVersion(stateRead.result)!==cloudVersion(known)) return;
+      if(copy){
+        drafts.put(copy,copyId);
+        index.put(draftSummary(copyId,copy,copy.revision));
+      }
+      if(remote.deleted){
+        drafts.delete(id);
+        index.delete(id);
+      }else{
+        drafts.put(remote,id);
+        index.put(draftSummary(id,remote,remote.revision));
+      }
+      metadata.put({id,sha,revision:remote.revision});
+      committed=true;
+    };
+    tx.oncomplete=()=>resolve(committed);
+    tx.onabort=()=>reject(tx.error);
+  });
+  if(!applied) return false;
+  if(id===activeDraftId && !busy && draftSaved && draftRevision===observed?.revision){
+    if(copy) openSavedDraft(copyId,copy);
+    else if(remote.deleted) blankEditor();
+    else openSavedDraft(id,remote);
+  }
+  if(copy){
+    cloudConflict=true;
+    scheduleCloud(1000);
+  }
+  return true;
+}
+
+async function reconcileDrafts(sessionToken,signal){
+  const remote=await remoteDraftIndex(sessionToken,signal);
+  const [summaries,knownStates]=await Promise.all([
+    readStored(draftDatabase,'draftIndex'),readStored(draftDatabase,'draftCloud'),
+  ]);
+  const local=new Map(summaries.map(row=>[row.id,row]));
+  const known=new Map(knownStates.map(row=>[row.id,row]));
+  const ids=new Set([...remote.keys(),...local.keys(),...knownStates.filter(row=>row.deleteRevision).map(row=>row.id)]);
+  let pending=false;
+  for(const id of ids){
+    if(signal.aborted) return false;
+    const sha=remote.get(id),state=known.get(id),summary=local.get(id);
+    const removed=!!state?.deleteRevision&&!summary;
+    if(sha===state?.sha && !removed && (!summary||summary.revision===state?.revision)) continue;
+    if(id===activeDraftId && !draftSaved){pending=true;continue;}
+    const snapshot=summary && await readStored(draftDatabase,'drafts',id);
+    if(summary && snapshot?.revision!==summary.revision){pending=true;continue;}
+    const outbound=removed?{deleted:true,revision:state.deleteRevision}:snapshot;
+    if(sha && sha!==state?.sha){
+      const incoming=await downloadDraft(sessionToken,id,sha,signal);
+      if(incoming.revision===outbound?.revision){
+        await writeCloudState(id,sha,incoming.revision);
+        continue;
+      }
+      if(!removed || (!incoming.deleted && incoming.revision!==state.deletedLocalRevision)){
+        const bothChanged=!!snapshot && snapshot.revision!==state?.revision;
+        if(!await adoptRemote(id,sha,incoming,snapshot||undefined,state,bothChanged)) pending=true;
+        continue;
+      }
+      if(incoming.deleted){
+        await writeCloudState(id,sha,outbound.revision);
+        continue;
+      }
+    }
+    if(outbound){
+      const titleAndBody=(outbound.title||'')+'\n'+(outbound.body||'')+'\n'+(outbound.original?.source||'');
+      if(titleAndBody.includes(sessionToken)||/\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}/.test(titleAndBody)){
+        pending=true;
+        continue;
+      }
+      try {
+        const saved=await uploadDraft(sessionToken,id,outbound,sha,signal);
+        await writeCloudState(id,saved,outbound.revision);
+      }catch(error){
+        if(error.status===409 || error.status===422){pending=true;continue;}
+        throw error;
+      }
+    }
+  }
+  return !pending;
+}
+
+function syncCloud(restoreOnFirstLogin=false){
+  if(cloudJob||!token||!draftDatabase) return cloudJob;
+  const sessionToken=token;
+  const abort=new AbortController();
+  cloudController=abort;
+  const timeout=setTimeout(()=>abort.abort(),90000);
+  $('cloudSync').disabled=true;
+  $('cloudStatus').textContent='正在同步私有草稿…';
+  cloudJob=(async()=>{
+    try {
+      await draftQueue;
+      const completed=await reconcileDrafts(sessionToken,abort.signal);
+      if(token!==sessionToken) return;
+      if(restoreOnFirstLogin && !activeDraftId && !editing && !dirty && !busy) await restoreDraft();
+      if($('draftList').open && !busy) await renderDraftList();
+      $('cloudStatus').textContent=cloudConflict?
+        '两台设备修改了同一篇，已在草稿列表保留两份。':
+        completed?'私有草稿已同步':'有草稿尚未同步，请保持页面打开或点击立即同步。';
+      if(cloudConflict && completed) cloudConflict=false;
+    }catch(error){
+      if(token===sessionToken) $('cloudStatus').textContent=abort.signal.aborted?
+        '同步已暂停，本机草稿仍会保存。':error.message;
+    }finally{
+      clearTimeout(timeout);
+      cloudController=null;
+      cloudJob=null;
+      $('cloudSync').disabled=false;
+    }
+  })();
+  return cloudJob;
+}
+
+$('cloudSync').onclick=()=>syncCloud();
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible' && token && !$('desk').hidden) scheduleCloud(500);
+});
+setInterval(()=>{if(document.visibilityState==='visible' && token && !$('desk').hidden) syncCloud();},45000);
 
 const legacyVault='museum.token.v1';
 let legacyLogin, rememberedLogin;
@@ -393,6 +562,7 @@ async function authenticate(automatic=false){
     $('exit').hidden=$('desk').hidden=false;
     status(notice);
     render();
+    syncCloud(true);
   }catch(error){
     token='';
     if(rememberedLogin && (error.httpStatus===401 || error.name==='OperationError')){
@@ -428,6 +598,7 @@ $('exit').onclick=async()=>{
   try {
     await forgetLogin();
     token='';
+    cloudController?.abort();
     dirty=false;
     location.reload();
   }catch(error){

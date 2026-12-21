@@ -7,7 +7,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
 <link rel="stylesheet" href="desk.css?v=multidraft20261221">
-<script type="module" src="desk.js?v=multidraft20261221"></script>
+<script type="module" src="desk.js?v=cloud-drafts20261221"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -51,6 +51,10 @@
 </div></section>
 <dialog id="draftList" aria-labelledby="draftListTitle">
 <div class="tools"><h2 id="draftListTitle">本机草稿</h2><button type="button" id="closeDrafts">关闭 ×</button></div>
+<div class="tools"><small id="cloudStatus" role="status">草稿保存在本机，私有同步会在登录后检查</small><button type="button" id="cloudSync">立即同步</button></div>
+<details id="cloudHelp"><summary>跨设备同步设置</summary>
+<p>电脑和平板需使用有私有草稿仓库权限的工作台登录令牌。仓库名为 <code>museum-private-drafts</code>，所有者为 ZhiyanCigarecloud。保持 Private 并关闭 Pages。<a href="https://github.com/new" target="_blank" rel="noopener noreferrer">创建仓库</a> · <a href="https://github.com/settings/personal-access-tokens" target="_blank" rel="noopener noreferrer">令牌授权</a></p>
+</details>
 <p id="draftListStatus" role="status"></p>
 <div id="draftRows"></div>
 </dialog>
