@@ -20,20 +20,30 @@ async function api(path, data, method = 'POST') {
     headers:{Authorization:'Bearer ' + token, Accept:'application/vnd.github+json', 'Content-Type':'application/json'},
     body: data ? JSON.stringify(data) : undefined
   });
-  if (!response.ok) throw Error(({
+  if (!response.ok) {
+    const error = Error(({
     401:'令牌已过期或无效，请重新登录。',403:'请检查令牌的仓库范围、Contents 写入权限及请求限额。',
     409:'网站已有更新，请重新核对编号。',422:'提交未通过，请检查主分支是否已更新。'
-  })[response.status] || 'GitHub 请求失败（' + response.status + '），请稍后重试。');
+    })[response.status] || 'GitHub 请求失败（' + response.status + '），请稍后重试。');
+    error.httpStatus = response.status;
+    throw error;
+  }
   return response.json();
 }
-async function sync() {
+async function deployedCatalog() {
   const res = await fetch('catalog.json', {cache:'no-store'});
   if (!res.ok) throw Error('无法读取馆藏目录。');
   const latest = await res.json();
   if (!latest.sha || !latest.categories || !latest.entries) throw Error('请等待工作台部署完成后刷新。');
+  return latest;
+}
+function useCatalog(latest, preferred) {
   catalog = latest;
   recount();
-  categories(value('category') || '诗歌');
+  categories(preferred);
+}
+async function sync() {
+  useCatalog(await deployedCatalog(),value('category') || '诗歌');
 }
 const vault='museum.token.v1';
 let saved;
@@ -181,10 +191,89 @@ async function currentHead() {
   }
   return head;
 }
-async function commitFiles(head,tree,message) {
+const latestHead = () => api(repo+'/commits/main');
+const compare = (base,head) => api(repo+'/compare/'+base+'...'+head);
+class RepositoryMoved extends Error {}
+
+async function publicationHead(hall, category) {
+  let compared;
+  for(let attempt=0;attempt<20;attempt++){
+    const head=await latestHead();
+    if(head.sha===catalog.sha) return head;
+    status('仓库有新提交，正在同步馆藏目录。正文和配图已保留…');
+    const latest=await deployedCatalog().catch(()=>null);
+    if(latest?.sha===head.sha){
+      // Keep the current selection if its category still exists.
+      const stillAssigned=editing && editing.hall===hall && editing.category===category &&
+        latest.entries.some(record=>record.path===editing.path&&record.category===category);
+      useCatalog(latest,category);
+      if(category && value('category')!==category){
+        if(!stillAssigned){
+          const placeholder=new Option('请选择分类',createOption,true,true);
+          placeholder.disabled=true;
+          $('category').prepend(placeholder);
+          render();
+          throw Error('所选分类已变更，请重新选择分类后提交。');
+        }
+        $('category').add(new Option(displayName(hall,category),category));
+        selected=$('category').value=category;
+      }
+      if(editing){
+        const updated=latest.entries.find(record=>record.path===editing.path);
+        if(updated) editing.number=updated.number;
+      }
+      render();
+      return head;
+    }
+    if(compared!==head.sha){
+      compared=head.sha;
+      const changes=await compare(catalog.sha,head.sha).catch(()=>null);
+      // GitHub returns at most 300 changed files. Only skip Pages for a complete,
+      // forward comparison where every changed path is independent of the catalog.
+      const publicPresentation=/^(?:src\/(?:pages|components|css|theme)\/|static\/(?:img|fonts)\/)/;
+      const harmless=path=>publicPresentation.test(path);
+      if(changes?.status==='ahead' && changes.files?.length>0 && changes.files.length<300 &&
+        changes.files.every(file=>harmless(file.filename)&&(!file.previous_filename||harmless(file.previous_filename)))){
+        catalog.sha=head.sha;
+        return head;
+      }
+    }
+    status('正在等待新版馆藏目录上线，完成后会自动提交。正文和配图已保留…');
+    if(attempt<19) await new Promise(resolve=>setTimeout(resolve,10000));
+  }
+  throw Error('新版目录还未上线。等部署完成后在此页直接重试即可。');
+}
+
+async function originalSource(path,ref){
+  const file=await api(repo+'/contents/'+path+'?ref='+ref);
+  if(file.encoding!=='base64'||!file.content) throw Error('未能读取原稿。');
+  return new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(file.content),c=>c.charCodeAt(0))).replace(/\r\n/g,'\n');
+}
+
+async function verifyEditingSource(head){
+  if(!editing || editing.baseSha===head.sha) return;
+  const latest=await originalSource(editing.path,head.sha).catch(error=>{
+    if(error.httpStatus===404) throw Error('这篇文章已在别处删除，已保留你的编辑稿。');
+    throw error;
+  });
+  if(latest!==editing.source) throw Error('同一篇文章已在别处修改。请另开一页核对新版，再合并修改。');
+  editing.baseSha=head.sha;
+}
+
+async function commitFiles(head,tree,message,retryOnAdvance=false) {
   const base=await api(repo+'/git/trees',{base_tree:head.commit.tree.sha,tree});
   const commit=await api(repo+'/git/commits',{message,tree:base.sha,parents:[head.sha]});
-  await api(repo+'/git/refs/heads/main',{sha:commit.sha,force:false},'PATCH');
+  try {
+    await api(repo+'/git/refs/heads/main',{sha:commit.sha,force:false},'PATCH');
+  } catch(error) {
+    if(!retryOnAdvance) throw error;
+    const remote=await latestHead();
+    if(remote.sha===commit.sha) return commit.sha;
+    if(remote.sha===head.sha) throw error;
+    const ancestry=await compare(commit.sha,remote.sha);
+    if(ancestry.status==='ahead' || ancestry.status==='identical') return commit.sha;
+    throw new RepositoryMoved('提交时仓库又有新提交。');
+  }
   return commit.sha;
 }
 $('categoryForm').onsubmit = async event => {
@@ -430,7 +519,8 @@ function base64(blob) {
 $('editor').onsubmit = async event => {
   event.preventDefault();
   if(busy) return;
-  const item=entry();
+  let item=entry();
+  if(item.category===createOption) return status('请先选择分类。');
   if(!item.title || (!editing?.special && !item.blocks.length)) return status('请填写标题和正文。');
   if((item.title+'\n'+value('body')).includes(token)) return status('稿件中包含当前登录令牌，请移除后再发布。');
   if(value('body').includes('[图片未复制]')) return status('还有未复制的图片，请补上图片或删除提示后发布。');
@@ -439,23 +529,41 @@ $('editor').onsubmit = async event => {
   $('fields').disabled=$('exit').disabled=busy=true;
   try {
     status('正在核对馆藏编号…');
-    const head=await currentHead();
+    let head=await publicationHead(item.hall,item.category);
+    await verifyEditingSource(head);
+    item=entry();
     const slug=editing?.slug || item.hall+'-'+crypto.randomUUID();
     const tree=[], paths=new Map();
     for(const marker of new Set(item.blocks.filter(s=>photos.has(s)))) {
       if(photos.get(marker).path) {paths.set(marker,photos.get(marker).path);continue;}
       status('正在上传 '+marker+'…');
-      const blob=photos.get(marker).blob;
-      const path='/img/entries/'+crypto.randomUUID()+(blob.type==='image/webp'?'.webp':'.png');
-      const {sha}=await api(repo+'/git/blobs',{encoding:'base64',content:await base64(blob)});
-      paths.set(marker,path);
-      tree.push({path:'static'+path,mode:'100644',type:'blob',sha});
+      const photo=photos.get(marker);
+      if(!photo.upload){
+        const path='/img/entries/'+crypto.randomUUID()+(photo.blob.type==='image/webp'?'.webp':'.png');
+        const {sha}=await api(repo+'/git/blobs',{encoding:'base64',content:await base64(photo.blob)});
+        photo.upload={path,sha};
+      }
+      paths.set(marker,photo.upload.path);
+      tree.push({path:'static'+photo.upload.path,mode:'100644',type:'blob',sha:photo.upload.sha});
     }
     status('正在提交馆藏…');
     const path=editing?.path || 'content/'+item.hall+'/'+slug+'.md';
-    const content=serialize(item,slug,paths);
-    tree.push({path,type:'blob',mode:'100644',content});
-    catalog.sha=await commitFiles(head,tree,(editing?'更新':'收录')+'《'+item.title+'》');
+    let content;
+    for(let attempt=0;attempt<3;attempt++){
+      if(attempt){
+        head=await publicationHead(item.hall,item.category);
+        await verifyEditingSource(head);
+        item=entry();
+      }
+      content=serialize(item,slug,paths);
+      try {
+        catalog.sha=await commitFiles(head,[...tree,{path,type:'blob',mode:'100644',content}],
+          (editing?'更新':'收录')+'《'+item.title+'》',true);
+        break;
+      } catch(error) {
+        if(!(error instanceof RepositoryMoved) || attempt===2) throw error;
+      }
+    }
     for(const [marker,path] of paths) {
       const photo=photos.get(marker);
       if(photo.blob) recentImages.set(path,photo.blob);
@@ -476,7 +584,7 @@ $('editor').onsubmit = async event => {
     const resume=document.createElement('button'); resume.textContent='继续编辑';
     resume.onclick=()=>loadEntry(record,content);
     $('status').append('　',resume,'　',again);
-  } catch(e) {status(e.message+' 稿件仍在本页，请先核对仓库再重试。');$('fields').disabled=false;}
+  } catch(e) {status(e.message+' 正文和配图仍在本页，无需刷新或重新上传。');$('fields').disabled=false;}
   finally {busy=$('exit').disabled=false;window.scrollTo(0,0);}
 };
 
@@ -553,16 +661,12 @@ async function loadEntry(r,justSaved) {
   $('libraryStatus').textContent='正在读取原稿…';
   try {
     validPath(r);
-    let source=justSaved;
-    if(!source) {
-      const file=await api(repo+'/contents/'+r.path+'?ref='+catalog.sha);
-      if(file.encoding!=='base64'||!file.content) throw Error('未能读取原稿，已保留原编辑区。');
-      source=new TextDecoder('utf-8',{fatal:true}).decode(Uint8Array.from(atob(file.content),c=>c.charCodeAt(0))).replace(/\r\n/g,'\n');
-    }
+    const baseSha=catalog.sha;
+    const source=justSaved || await originalSource(r.path,baseSha);
     if(!source.startsWith('---\n') || !/^title:/m.test(source)) throw Error('文章格式异常，未载入。');
     const draft=readEntry(r,source);
     clearEditor();
-    editing=draft;
+    editing={...draft,baseSha};
     $('hall').value=r.hall;
     categories(r.category);
     $('title').value=r.title;
