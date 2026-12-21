@@ -77,3 +77,11 @@ html:has(dialog[open]){overflow:hidden}
 }
 
 #remember{width:auto;display:inline}#login [hidden]{display:none}#paper blockquote{border-left:3px solid #957451;margin:1em 0;padding-left:1em}#paper :is(h1,h2,h3,h4,h5,h6){line-height:1.4;margin:1em 0;font-size:revert}
+
+#draftList{width:min(760px,94vw);max-height:88dvh;overflow:hidden}
+#draftList[open]{display:flex;flex-direction:column}
+#draftList .tools{margin-top:0}
+#draftListStatus{font-size:14px;margin:12px 0}
+#draftRows{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#draftRows .record strong{display:block;font-size:18px;line-height:1.35}
+#draftRows .record button:disabled{opacity:.65;cursor:default}

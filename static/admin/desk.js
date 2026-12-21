@@ -45,52 +45,78 @@ function useCatalog(latest, preferred) {
 async function sync() {
   useCatalog(await deployedCatalog(),value('category') || '诗歌');
 }
-const draftKey='current';
-let draftDatabase, draftRevision=null, draftSaved=false, draftPending=0;
+const activeDraftSetting='museum.activeDraft';
+let draftDatabase, activeDraftId=null, draftRevision=null, draftSaved=false, draftPending=0;
 let draftQueue=Promise.resolve();
 let draftChange=0;
 
+function draftSummary(id, snapshot, revision){
+  return {
+    id,revision,title:snapshot.title.trim(),hall:snapshot.hall,category:snapshot.category,
+    imageCount:snapshot.images.length,updatedAt:Date.now(),isEdit:!!snapshot.original,
+  };
+}
+
 function openDraftDatabase(){
   return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('museum.drafts',1);
-    request.onupgradeneeded=()=>request.result.createObjectStore('drafts');
+    const request=indexedDB.open('museum.drafts',2);
+    request.onupgradeneeded=event=>{
+      const db=request.result;
+      if(!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts');
+      const index=db.createObjectStore('draftIndex',{keyPath:'id'});
+      db.createObjectStore('login');
+      if(event.oldVersion===1){
+        const old=request.transaction.objectStore('drafts').get('current');
+        old.onsuccess=()=>{
+          if(old.result) index.put(draftSummary('current',old.result,old.result.revision));
+        };
+      }
+    };
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error);
-    request.onblocked=()=>reject(Error('本机草稿库正在被其他页面使用。'));
+    request.onblocked=()=>reject(Error('请关闭旧版工作台标签页，释放本机草稿库。'));
   });
 }
 
-function readDraft(db){
+function readStored(db, name, key){
   return new Promise((resolve,reject)=>{
-    const request=db.transaction('drafts').objectStore('drafts').get(draftKey);
+    const store=db.transaction(name).objectStore(name);
+    const request=key===undefined?store.getAll():store.get(key);
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error);
   });
 }
 
-function updateDraft(snapshot){
+function rememberDraft(id){
+  try {
+    if(id) localStorage.setItem(activeDraftSetting,id);
+    else localStorage.removeItem(activeDraftSetting);
+  } catch {}
+}
+
+function updateDraft(id,snapshot,expectedRevision){
   const revision=crypto.randomUUID();
   return new Promise((resolve,reject)=>{
-    const transaction=draftDatabase.transaction('drafts','readwrite');
+    const transaction=draftDatabase.transaction(['drafts','draftIndex'],'readwrite');
     const store=transaction.objectStore('drafts');
-    const previous=store.get(draftKey);
+    const index=transaction.objectStore('draftIndex');
+    const previous=store.get(id);
     let conflict=false;
     previous.onsuccess=()=>{
-      if((previous.result?.revision ?? null)!==draftRevision){
+      if((previous.result?.revision ?? null)!==expectedRevision){
         conflict=true;
         transaction.abort();
       }else if(snapshot){
-        store.put({...snapshot,revision},draftKey);
+        store.put({...snapshot,revision},id);
+        index.put(draftSummary(id,snapshot,revision));
       }else{
-        store.delete(draftKey);
+        store.delete(id);
+        index.delete(id);
       }
     };
-    transaction.oncomplete=()=>{
-      draftRevision=snapshot?revision:null;
-      resolve();
-    };
+    transaction.oncomplete=()=>resolve(snapshot?revision:null);
     transaction.onabort=()=>reject(conflict?
-      Error('另一个工作台标签页已更新本机草稿。此页内容仍在，可先处理两个标签页的稿件。'):
+      Error('这篇草稿已在另一个标签页修改或删除。此页内容仍在。'):
       Error('本机草稿保存失败，请检查浏览器的存储权限或可用空间。'));
   });
 }
@@ -100,6 +126,9 @@ function draftMessage(message){
 }
 
 function queueDraft(snapshot){
+  if(snapshot && !activeDraftId) activeDraftId=crypto.randomUUID();
+  const id=activeDraftId;
+  if(!id) return draftQueue;
   const change=++draftChange;
   draftPending++;
   draftSaved=false;
@@ -107,7 +136,12 @@ function queueDraft(snapshot){
   draftQueue=draftQueue.then(async()=>{
     try {
       if(!draftDatabase) throw Error('无法使用本机草稿存储，当前稿件仍在此页。');
-      await updateDraft(snapshot);
+      draftRevision=await updateDraft(id,snapshot,draftRevision);
+      if(snapshot) rememberDraft(id);
+      else {
+        activeDraftId=null;
+        rememberDraft(null);
+      }
       if(change===draftChange){
         draftSaved=!!snapshot;
         draftMessage(snapshot?'草稿已保存到此浏览器':'草稿自动保存在此浏览器');
@@ -140,102 +174,250 @@ function saveDraft(){
   });
 }
 
+function openSavedDraft(id,savedDraft){
+  const original=savedDraft.original;
+  if(original) validPath(original.record);
+  clearEditor();
+  activeDraftId=id;
+  draftRevision=savedDraft.revision;
+  if(original){
+    const {record,source,baseSha}=original;
+    showEditing(record,readEntry(record,source),baseSha);
+  }
+  $('hall').value=savedDraft.hall;
+  categories(savedDraft.category);
+  if(savedDraft.category && value('category')!==savedDraft.category){
+    const placeholder=new Option('请选择分类',createOption,true,true);
+    placeholder.disabled=true;
+    $('category').prepend(placeholder);
+  }
+  $('title').value=savedDraft.title;
+  $('body').value=savedDraft.body;
+  $('date').value=savedDraft.date;
+  for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
+  photos.clear();
+  for(const [marker,photo] of savedDraft.images){
+    photos.set(marker,{...photo,url:photo.blob?URL.createObjectURL(photo.blob):photo.path});
+  }
+  dirty=draftSaved=true;
+  rememberDraft(id);
+  draftMessage(photos.size?'已恢复本机草稿和配图':'已恢复本机草稿');
+  render();
+}
+
 async function restoreDraft(){
-  try {
-    const db=await openDraftDatabase();
-    const savedDraft=await readDraft(db);
-    draftDatabase=db;
-    db.onversionchange=()=>{db.close(); draftDatabase=null; draftSaved=false;};
-    if(!savedDraft) return;
-    draftRevision=savedDraft.revision;
-    if(savedDraft.original){
-      const {record,source,baseSha}=savedDraft.original;
-      validPath(record);
-      showEditing(record,readEntry(record,source),baseSha);
-    }
-    $('hall').value=savedDraft.hall;
-    categories(savedDraft.category);
-    if(savedDraft.category && value('category')!==savedDraft.category){
-      const placeholder=new Option('请选择分类',createOption,true,true);
-      placeholder.disabled=true;
-      $('category').prepend(placeholder);
-    }
-    $('title').value=savedDraft.title;
-    $('body').value=savedDraft.body;
-    $('date').value=savedDraft.date;
-    for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
-    photos.clear();
-    for(const [marker,photo] of savedDraft.images){
-      photos.set(marker,{...photo,url:photo.blob?URL.createObjectURL(photo.blob):photo.path});
-    }
-    dirty=draftSaved=true;
-    draftMessage(photos.size?'已恢复本机草稿和配图':'已恢复本机草稿');
-  }catch{
-    draftDatabase=null;
+  if(!draftDatabase){
     draftMessage('无法读取本机草稿存储，暂时无法自动保存。');
+    return;
+  }
+  try {
+    const list=await readStored(draftDatabase,'draftIndex');
+    let preferred;
+    try {preferred=localStorage.getItem(activeDraftSetting);} catch {}
+    const next=list.find(row=>row.id===preferred) || list.sort((a,b)=>b.updatedAt-a.updatedAt)[0];
+    if(next){
+      const snapshot=await readStored(draftDatabase,'drafts',next.id);
+      if(snapshot) openSavedDraft(next.id,snapshot);
+    }
+  }catch{
+    draftMessage('无法恢复本机草稿。请从草稿列表重试。');
   }
 }
 
-const vault='museum.token.v1';
-let saved;
-try { saved=localStorage.getItem(vault); } catch { $('remember').disabled=true; }
-function loginMode(){
-  $('keyRow').hidden=$('rememberRow').hidden=!!saved;
-  $('key').disabled=!!saved;
-  $('forget').hidden=!saved;
-  $('passRow').hidden=$('pass').disabled=!saved&&!$('remember').checked;
-  $('pass').required=!$('pass').disabled;
+async function preserveDraft(){
+  await draftQueue;
+  if(!dirty || draftSaved) return true;
+  saveDraft();
+  await draftQueue;
+  if(draftSaved) return true;
+  status('当前草稿还未保存，已保留在编辑区。请处理草稿状态提示后再切换。');
+  return false;
 }
-$('remember').onchange=loginMode;
-$('forget').onclick=()=>{
-  localStorage.removeItem(vault);
-  saved=null;
-  $('login').reset();
-  loginMode();
-  status('');
+
+async function renderDraftList(){
+  const rows=$('draftRows');
+  rows.replaceChildren();
+  if(!draftDatabase) throw Error('当前浏览器无法读取本机草稿。');
+  const list=await readStored(draftDatabase,'draftIndex');
+  list.sort((a,b)=>b.updatedAt-a.updatedAt);
+  $('draftListStatus').textContent=list.length?'共 '+list.length+' 篇 · 按最近编辑排序':'还没有草稿。开始写作后，草稿会自动出现在这里。';
+  const formatTime=new Intl.DateTimeFormat('zh-CN',{dateStyle:'short',timeStyle:'short'});
+  for(const row of list){
+    const item=document.createElement('div'),info=document.createElement('div');
+    const title=document.createElement('strong'),meta=document.createElement('small');
+    item.className='record';
+    title.textContent=row.title||'未命名草稿';
+    const labels=[halls[row.hall],displayName(row.hall,row.category),row.isEdit?'馆藏修改':'新增馆藏',
+      row.imageCount+' 张图',formatTime.format(row.updatedAt)];
+    meta.textContent=labels.filter(Boolean).join(' · ');
+    info.append(title,meta);
+    const open=document.createElement('button'),remove=document.createElement('button');
+    open.textContent=row.id===activeDraftId?'正在编辑':'继续编辑';
+    open.disabled=row.id===activeDraftId;
+    open.onclick=()=>switchDraft(row.id);
+    remove.textContent='删除';
+    remove.className='danger';
+    remove.onclick=()=>removeLocalDraft(row);
+    item.append(info,open,remove);
+    rows.append(item);
+  }
+}
+
+async function switchDraft(id){
+  if(busy) return;
+  busy=true;
+  try {
+    if(!await preserveDraft()){
+      $('draftList').close();
+      return;
+    }
+    const snapshot=await readStored(draftDatabase,'drafts',id);
+    if(!snapshot) throw Error('这篇草稿已在另一个标签页删除。');
+    openSavedDraft(id,snapshot);
+    $('draftList').close();
+    $('title').focus();
+  }catch(error){
+    $('draftListStatus').textContent=error.message;
+  }finally{busy=false;}
+}
+
+async function removeLocalDraft(row){
+  if(busy || !confirm('删除本机草稿《'+(row.title||'未命名草稿')+'》和其中的配图？')) return;
+  busy=true;
+  try {
+    await draftQueue;
+    await updateDraft(row.id,null,row.id===activeDraftId?draftRevision:row.revision);
+    if(row.id===activeDraftId) blankEditor();
+    await renderDraftList();
+  }catch(error){
+    $('draftListStatus').textContent=error.message;
+  }finally{busy=false;}
+}
+
+$('showDrafts').onclick=async()=>{
+  if(busy) return;
+  busy=true;
+  $('draftList').showModal();
+  try {
+    await draftQueue;
+    await renderDraftList();
+  }catch(error){
+    $('draftListStatus').textContent=error.message;
+  }finally{busy=false;}
 };
-loginMode();
-async function vaultToken(password,stored){
-  const enc=new TextEncoder();
-  const random=n=>crypto.getRandomValues(new Uint8Array(n));
-  const {salt,iv,data}=stored?JSON.parse(stored):{salt:[...random(16)],iv:[...random(12)]};
-  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
-  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(salt),iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
-  const params={name:'AES-GCM',iv:new Uint8Array(iv)};
-  if(stored) return new TextDecoder().decode(await crypto.subtle.decrypt(params,key,new Uint8Array(data)));
-  const bytes=await crypto.subtle.encrypt(params,key,enc.encode(token));
-  return JSON.stringify({salt,iv,data:[...new Uint8Array(bytes)]});
+$('closeDrafts').onclick=()=>{if(!busy)$('draftList').close();};
+$('draftList').oncancel=event=>{if(busy)event.preventDefault();};
+
+const legacyVault='museum.token.v1';
+let legacyLogin, rememberedLogin;
+try { legacyLogin=localStorage.getItem(legacyVault); } catch {}
+function loginMode(){
+  const migrate=!!legacyLogin && !rememberedLogin;
+  $('keyRow').hidden=$('key').disabled=migrate || !!rememberedLogin;
+  $('rememberRow').hidden=migrate || !!rememberedLogin;
+  $('remember').disabled=!draftDatabase;
+  $('passRow').hidden=$('pass').disabled=!migrate;
+  $('pass').required=migrate;
+  $('forget').hidden=!legacyLogin&&!rememberedLogin;
+  $('login').querySelector('.ink').textContent=migrate?'迁移旧版登录　 ↗':'进入工作台　 ↗';
 }
-$('login').onsubmit = async event => {
-  event.preventDefault();
-  const button = $('login').querySelector('button.ink');
-  button.disabled = $('forget').disabled = $('remember').disabled = true;
-  token = value('key');
-  $('key').value = '';
-  status('正在核对馆主身份…');
+
+function updateLogin(value){
+  return new Promise((resolve,reject)=>{
+    const transaction=draftDatabase.transaction('login','readwrite');
+    const store=transaction.objectStore('login');
+    if(value) store.put(value,'remembered');
+    else store.delete('remembered');
+    transaction.oncomplete=()=>resolve();
+    transaction.onabort=()=>reject(transaction.error || Error('无法更新本机登录记录。'));
+  });
+}
+
+async function legacyToken(password){
+  const {salt,iv,data}=JSON.parse(legacyLogin);
+  const material=await crypto.subtle.importKey('raw',new TextEncoder().encode(password),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(salt),iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['decrypt']);
+  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},key,new Uint8Array(data));
+  return new TextDecoder().decode(plain);
+}
+
+async function rememberLogin(){
+  const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const data=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(token));
+  await updateLogin({key,iv,data});
+  rememberedLogin=true;
+  try {localStorage.removeItem(legacyVault); legacyLogin=null;} catch {}
+}
+
+async function forgetLogin(){
+  if(draftDatabase) await updateLogin(null);
+  else if(rememberedLogin) throw Error('暂时无法清除本机登录记录，请重试。');
+  if(legacyLogin) localStorage.removeItem(legacyVault);
+  rememberedLogin=legacyLogin=null;
+}
+
+async function authenticate(automatic=false){
+  const button=$('login').querySelector('.ink');
+  if(button.disabled) return;
+  button.disabled=$('forget').disabled=true;
+  status(automatic?'正在自动登录…':'正在核对馆主身份…');
   try {
     const password=$('pass').value;
-    if(!saved && $('remember').checked && password.length<12) throw Error('请设置至少 12 位的本机密码。');
-    $('pass').value='';
-    if(saved) token=await vaultToken(password,saved).catch(()=>{throw Error('解锁失败，请检查密码或忘记令牌后重新登录。')});
-    const user = await api('/user');
-    if (user.login.toLowerCase() !== owner.toLowerCase()) throw Error('仅限馆主登录。');
-    const project = await api(repo);
-    if (project.owner.id !== user.id || !project.permissions?.push) throw Error('该账号无权发布到这个仓库。');
+    const supplied=value('key');
+    const migrate=!!legacyLogin&&!rememberedLogin;
+    $('pass').value=$('key').value='';
+    if(rememberedLogin){
+      const saved=await readStored(draftDatabase,'login','remembered');
+      if(!saved){
+        rememberedLogin=false;
+        throw Error('本机登录记录已清除，请重新输入令牌。');
+      }
+      const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:saved.iv},saved.key,saved.data);
+      token=new TextDecoder().decode(plain);
+    }else if(migrate){
+      token=await legacyToken(password).catch(()=>{throw Error('旧版密码解锁失败，可选择重新输入 GitHub 令牌。')});
+    }else token=supplied;
+    const user=await api('/user');
+    if(user.login.toLowerCase()!==owner.toLowerCase()) throw Error('仅限馆主登录。');
+    const project=await api(repo);
+    if(project.owner.id!==user.id || !project.permissions?.push) throw Error('该账号无权发布到这个仓库。');
     await sync();
-    if(!saved && $('remember').checked){
-      const encrypted=await vaultToken(password,null);
-      try {localStorage.setItem(vault,encrypted);} catch {throw Error('浏览器不允许保存，请取消勾选后登录。');}
+    let notice='';
+    if(!rememberedLogin && (migrate||$('remember').checked)){
+      try {await rememberLogin();}
+      catch {notice='本次已登录，浏览器未能记住登录。';}
     }
     await restoreDraft();
-    $('gate').hidden = true;
-    $('exit').hidden = $('desk').hidden = false;
-    status('');
+    $('gate').hidden=true;
+    $('exit').hidden=$('desk').hidden=false;
+    status(notice);
     render();
-  } catch(e) { token = ''; status(e.message); }
-  finally {button.disabled = $('forget').disabled = $('remember').disabled = false;}
+  }catch(error){
+    token='';
+    if(rememberedLogin && (error.httpStatus===401 || error.name==='OperationError')){
+      try {await forgetLogin();} catch {}
+    }
+    loginMode();
+    status(error.message);
+  }finally{button.disabled=$('forget').disabled=false;}
+}
+
+$('login').onsubmit=event=>{
+  event.preventDefault();
+  authenticate();
 };
-$('exit').onclick = async () => {
+$('forget').onclick=async()=>{
+  try {
+    await forgetLogin();
+    $('login').reset();
+    $('remember').checked=true;
+    loginMode();
+    $('key').focus();
+    status('');
+  }catch(error){status(error.message);}
+};
+$('exit').onclick=async()=>{
   if(busy) return;
   $('exit').disabled=true;
   await draftQueue;
@@ -243,8 +425,32 @@ $('exit').onclick = async () => {
     $('exit').disabled=false;
     return;
   }
-  try { localStorage.removeItem(vault); } catch {} token = ''; dirty = false; $('editor').reset(); location.reload();
+  try {
+    await forgetLogin();
+    token='';
+    dirty=false;
+    location.reload();
+  }catch(error){
+    status(error.message);
+    $('exit').disabled=false;
+  }
 };
+
+async function prepareWorkbench(){
+  const button=$('login').querySelector('.ink');
+  button.disabled=true;
+  try {
+    draftDatabase=await openDraftDatabase();
+    const db=draftDatabase;
+    db.onversionchange=()=>{db.close(); draftDatabase=null; draftSaved=false;};
+    rememberedLogin=!!await readStored(db,'login','remembered');
+  }catch(error){
+    status(error.message || '无法打开本机保存功能。');
+  }
+  loginMode();
+  button.disabled=false;
+  if(rememberedLogin) await authenticate(true);
+}
 window.addEventListener('beforeunload', e => {
   if(dirty && !draftSaved) {e.preventDefault(); e.returnValue = true;}
 });
@@ -744,7 +950,10 @@ function recount() {
 }
 function linkTo(r) {return '/collection/'+encodeURIComponent(r.slug)+'/';}
 function clearEditor() {
-  if(draftRevision || draftPending) queueDraft(null);
+  activeDraftId=draftRevision=null;
+  draftSaved=false;
+  draftChange++;
+  draftMessage('草稿自动保存在此浏览器');
   for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
   photos.clear();
   editing=null;
@@ -757,15 +966,25 @@ function clearEditor() {
   $('publish').textContent='确认发布　 ↗';
   status('');
 }
-function discard() {return !dirty || confirm('放弃当前草稿并清除本机副本？');}
-function newEntry() {
-  if(busy || !discard()) return;
+function blankEditor(){
   clearEditor();
   const today=new Date();
   $('date').value=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().slice(0,10);
   categories(selected);
+  rememberDraft(null);
   render();
-  $('title').focus();
+}
+async function newEntry(){
+  if(busy) return;
+  busy=true;
+  const wasDisabled=$('fields').disabled;
+  $('fields').disabled=true;
+  try {
+    if(await preserveDraft()){
+      blankEditor();
+      $('title').focus();
+    }else $('fields').disabled=wasDisabled;
+  }finally{busy=false;}
 }
 $('newEntry').onclick=newEntry;
 
@@ -801,10 +1020,14 @@ function validPath(r) {
   if(!/^content\/(wild|amber|fragments|strata)\/[\w-]+\.mdx?$/.test(r.path)) throw Error('无法确认文章路径，已停止操作。');
 }
 async function loadEntry(r,justSaved) {
-  if(busy || !discard()) return;
+  if(busy) return;
   busy=true;
   $('libraryStatus').textContent='正在读取原稿…';
   try {
+    if(!await preserveDraft()){
+      $('library').close();
+      return;
+    }
     validPath(r);
     const baseSha=catalog.sha;
     const source=justSaved || await originalSource(r.path,baseSha);
@@ -898,16 +1121,17 @@ $('removeForm').onsubmit=async event=>{
   const r=removing;
   if(busy||!r||value('confirmTitle')!==r.title) return;
   const same=editing?.path===r.path;
-  if(same&&!discard()) return;
+  if(same && dirty && !confirm('删除这篇已发布馆藏？本机草稿仍会保留。')) return;
   $('keep').disabled=$('remove').disabled=$('confirmTitle').disabled=busy=true;
   try {
+    if(same && !await preserveDraft()) throw Error('请先处理未保存的草稿。');
     validPath(r);
     $('removeStatus').textContent='正在提交删除…';
     const head=await currentHead();
     catalog.sha=await commitFiles(head,[{path:r.path,type:'blob',mode:'100644',sha:null}],'删除馆藏《'+r.title+'》');
     catalog.entries=catalog.entries.filter(item=>item.path!==r.path);
     recount();
-    if(same || $('fields').disabled) clearEditor();
+    if(same || $('fields').disabled) blankEditor();
     render();$('removal').close();showRecords();
     $('libraryStatus').textContent='已提交删除《'+r.title+'》，部署后生效。';
     status($('libraryStatus').textContent);
@@ -915,3 +1139,5 @@ $('removeForm').onsubmit=async event=>{
   } catch(e) {$('removeStatus').textContent=e.message;}
   finally { $('keep').disabled=$('remove').disabled=$('confirmTitle').disabled=busy=false; }
 };
+
+prepareWorkbench();
