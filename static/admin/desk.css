@@ -85,3 +85,7 @@ html:has(dialog[open]){overflow:hidden}
 #draftRows{min-height:0;overflow-y:auto;overscroll-behavior:contain}
 #draftRows .record strong{display:block;font-size:18px;line-height:1.35}
 #draftRows .record button:disabled{opacity:.65;cursor:default}
+
+#curatorNoteEditor,#curatorNotePreview{border:1px solid #d5ccdf;padding:.8em 1em;margin:1.2em 0}
+#curatorNoteEditor summary,#curatorNotePreview summary{cursor:pointer}
+#curatorNotePreview p{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:0}

@@ -1,4 +1,4 @@
-import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=20261221';
+import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=dated-note20261221';
 
 if (window.top !== window.self || !window.isSecureContext) {
   document.body.replaceChildren('请通过 HTTPS 在独立窗口中打开馆长工作台。');
@@ -166,7 +166,8 @@ function queueDraft(snapshot){
 function saveDraft(){
   dirty=true;
   const title=$('title').value, body=$('body').value;
-  const text=title+'\n'+body;
+  const curatorNote=$('curatorNote').value, curatorNoteDate=$('curatorNoteDate').value;
+  const text=[title,body,curatorNote].join('\n');
   if((token&&text.includes(token))||/\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}/.test(text)){
     draftChange++;
     draftSaved=false;
@@ -177,7 +178,7 @@ function saveDraft(){
   const images=[...photos].filter(([marker])=>markers.has(marker))
     .map(([marker,{blob,path,upload}])=>[marker,{blob,path,upload}]);
   queueDraft({
-    title,body,hall:value('hall'),category:value('category'),date:$('date').value,
+    title,body,curatorNote,curatorNoteDate,hall:value('hall'),category:value('category'),date:$('date').value,
     images,original:editing&&{record:editing.record,source:editing.source,baseSha:editing.baseSha},
   });
 }
@@ -202,6 +203,11 @@ function openSavedDraft(id,savedDraft){
   $('title').value=savedDraft.title;
   $('body').value=savedDraft.body;
   $('date').value=savedDraft.date;
+  if(original && editing.noteEditable && typeof savedDraft.curatorNote==='string'){
+    $('curatorNote').value=savedDraft.curatorNote;
+    $('curatorNoteDate').value=savedDraft.curatorNoteDate||'';
+    $('curatorNoteEditor').open=!!savedDraft.curatorNote;
+  }
   for(const photo of photos.values()) if(photo.url.startsWith('blob:')) URL.revokeObjectURL(photo.url);
   photos.clear();
   for(const [marker,photo] of savedDraft.images){
@@ -422,7 +428,7 @@ async function reconcileDrafts(sessionToken,signal){
       }
     }
     if(outbound){
-      const titleAndBody=(outbound.title||'')+'\n'+(outbound.body||'')+'\n'+(outbound.original?.source||'');
+      const titleAndBody=(outbound.title||'')+'\n'+(outbound.body||'')+'\n'+(outbound.curatorNote||'')+'\n'+(outbound.original?.source||'');
       if(titleAndBody.includes(sessionToken)||/\b(?:github_pat_|gh[pousr]_)[A-Za-z0-9_]{20,}/.test(titleAndBody)){
         pending=true;
         continue;
@@ -901,6 +907,14 @@ function render() {
     return formatBlock(text,true);
   }));
   $('count').textContent=count+' 字符 · '+images+' 张图';
+  const note=value('curatorNote'), noteDate=value('curatorNoteDate');
+  const notePreview=$('curatorNotePreview');
+  const show=!!editing?.noteEditable && !!note;
+  notePreview.hidden=!show;
+  if(show){
+    $('curatorNoteLabel').textContent=noteDate?formatNoteDate(noteDate)+'补记':'请选择补记日期';
+    $('curatorNoteText').textContent=note;
+  }else notePreview.open=false;
 }
 $('pick').onclick = () => $('files').click();
 const bodyArea=$('body');
@@ -1041,7 +1055,8 @@ $('editor').onsubmit = async event => {
   let item=entry();
   if(item.category===createOption) return status('请先选择分类。');
   if(!item.title || (!editing?.special && !item.blocks.length)) return status('请填写标题和正文。');
-  if((item.title+'\n'+value('body')).includes(token)) return status('稿件中包含当前登录令牌，请移除后再发布。');
+  if([item.title,value('body'),value('curatorNote')].join('\n').includes(token)) return status('稿件中包含当前登录令牌，请移除后再发布。');
+  if(editing?.noteEditable && value('curatorNote') && (!/^\d{4}-\d{2}-\d{2}$/.test(value('curatorNoteDate')) || !$('curatorNoteDate').validity.valid)) return status('请填写补记的具体日期。');
   if(value('body').includes('[图片未复制]')) return status('还有未复制的图片，请补上图片或删除提示后发布。');
   if(item.blocks.some(b=>/^\[图片\d+\]$/.test(b) && !photos.has(b))) return status('存在失效的图片标记，请重新插入。');
   if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？原网址不变。' : '将《'+item.title+'》公开发布到'+item.displayLabel+'？文章与配图将进入公开仓库。')) return;
@@ -1130,6 +1145,11 @@ function clearEditor() {
   editing=null;
   dirty=false;
   $('title').value=$('body').value='';
+  $('curatorNote').value=$('curatorNoteDate').value='';
+  $('curatorNoteEditor').hidden=true;
+  $('curatorNoteEditor').open=false;
+  $('curatorNotePreview').hidden=true;
+  $('curatorNotePreview').open=false;
   $('fields').disabled=false;
   for(const id of ['date','hall','category','body','pick']) $(id).disabled=false;
   $('original').hidden=$('notice').hidden=true;
@@ -1159,16 +1179,52 @@ async function newEntry(){
 }
 $('newEntry').onclick=newEntry;
 
+function formatNoteDate(date){
+  const [year,month,day]=date.split('-').map(Number);
+  return year+' 年 '+month+' 月 '+day+' 日';
+}
+
+function noteFromSource(source){
+  const end=source.indexOf('\n---\n',4);
+  if(end<0) return {noteEditable:false};
+  const header=source.slice(0,end);
+  const notes=[...header.matchAll(/^curator_note:[ \t]*(.*)$/gm)];
+  const dates=[...header.matchAll(/^curator_note_date:[ \t]*(.*)$/gm)];
+  if(!notes.length && !dates.length) return {noteEditable:true,note:'',noteDate:''};
+  if(notes.length!==1 || dates.length!==1) return {noteEditable:false};
+  try {
+    const note=JSON.parse(notes[0][1]);
+    const noteDate=JSON.parse(dates[0][1]);
+    if(typeof note==='string' && typeof noteDate==='string' && /^\d{4}-\d{2}-\d{2}$/.test(noteDate)){
+      return {noteEditable:true,note,noteDate};
+    }
+  }catch {}
+  return {noteEditable:false};
+}
+
+function withNote(source,note,noteDate){
+  const end=source.indexOf('\n---\n',4);
+  const header=source.slice(0,end).replace(/\ncurator_note(?:_date)?:[^\n]*/g,'');
+  const fields=note?'\ncurator_note: '+JSON.stringify(note)+'\ncurator_note_date: '+JSON.stringify(noteDate):'';
+  return header+fields+source.slice(end);
+}
+
 function serialize(item,slug,paths) {
   if(!editing) return markdown(item,slug,paths);
   const {source,initial,special}=editing;
-  const retitled=source.replace(/^title:.*$/m,()=> 'title: '+JSON.stringify(item.title));
-  if(special || (!/^(?:&#35;|&#62;|&#45; |&#42; |&#43; |\d+&#46; )/m.test(source) && initial===value('body') && editing.date===item.date && editing.hall===item.hall && editing.category===item.category)) return retitled;
+  const retitled=item.title===editing.title?source:source.replace(/^title:.*$/m,()=> 'title: '+JSON.stringify(item.title));
+  const note=value('curatorNote');
+  const noteDate=note?value('curatorNoteDate'):'';
+  const noteChanged=editing.noteEditable && (note!==editing.note || noteDate!==editing.noteDate);
+  const updated=noteChanged?withNote(retitled,note,noteDate):retitled;
+  const bodyUnchanged=initial===value('body') && editing.date===item.date &&
+    editing.hall===item.hall && editing.category===item.category;
+  if(special || (bodyUnchanged && (noteChanged || !/^(?:&#35;|&#62;|&#45; |&#42; |&#43; |\d+&#46; )/m.test(source)))) return updated;
   const next=markdown(item,slug,paths);
   const end='\n---\n';
-  const front=retitled.slice(0,retitled.indexOf(end)).replace(/^(museum_hall|category|specimen|date):.*$/gm,(_,k)=>
+  const front=updated.slice(0,updated.indexOf(end,4)).replace(/^(museum_hall|category|specimen|date):.*$/gm,(_,k)=>
     k+': '+JSON.stringify(({museum_hall:item.hall,category:item.category,specimen:item.number,date:item.date})[k]));
-  return front+next.slice(next.indexOf(end));
+  return front+next.slice(next.indexOf(end,4));
 }
 
 function readEntry(record,source) {
@@ -1185,7 +1241,7 @@ function readEntry(record,source) {
   const special=!parts || record.path.endsWith('.mdx') || !/^\d{4}-\d\d-\d\d$/.test(record.date) ||
     /<\/?[a-zA-Z]|^\x60\x60\x60/m.test(body);
   const initial=special?'':body.replace(/ +\n/g,'\n').replace(/&#(\d{1,7});/g,(entity,code)=>+code<=0x10ffff?String.fromCodePoint(+code):entity).trim();
-  return {...record,record,source,initial,assets,special};
+  return {...record,record,source,initial,assets,special,...noteFromSource(source)};
 }
 function validPath(r) {
   if(!/^content\/(wild|amber|fragments|strata)\/[\w-]+\.mdx?$/.test(r.path)) throw Error('无法确认文章路径，已停止操作。');
@@ -1221,6 +1277,13 @@ function showEditing(r,draft,baseSha){
   categories(r.category);
   $('title').value=r.title;
   $('body').value=draft.initial;
+  $('curatorNoteEditor').hidden=!draft.noteEditable;
+  $('curatorNoteEditor').open=false;
+  if(draft.noteEditable){
+    const now=new Date();
+    $('curatorNote').value=draft.note;
+    $('curatorNoteDate').value=draft.noteDate||new Date(now.getTime()-now.getTimezoneOffset()*60000).toISOString().slice(0,10);
+  }
   $('date').value=draft.special?'':r.date;
   for(const [id,photo] of draft.assets) photos.set(id,photo);
   $('mode').textContent='EDIT　 /　 编辑馆藏 · '+r.number;
@@ -1230,7 +1293,7 @@ function showEditing(r,draft,baseSha){
   $('notice').textContent='保留原网址。更换展馆或分类后，按新分类重新编号。';
   if(draft.special) {
     for(const id of ['date','hall','category','body','pick']) $(id).disabled=true;
-    $('notice').textContent='这篇使用专用排版，此处可修改标题。';
+    $('notice').textContent=draft.noteEditable?'这篇使用专用排版，此处可修改标题和补记。':'这篇使用专用排版，此处可修改标题。';
     const a=document.createElement('a');
     a.href='https://github.com/'+repo.slice(7)+'/edit/main/'+r.path;
     a.textContent='在 GitHub 编辑原稿 ↗';a.rel='noopener';a.target='_blank';
