@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
-<link rel="stylesheet" href="desk.css?v=labels1">
-<script type="module" src="desk.js?v=labels1"></script>
+<link rel="stylesheet" href="desk.css?v=desk20261221">
+<script type="module" src="desk.js?v=desk20261221"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -15,12 +15,15 @@
 <h1>馆长工作台</h1>
 <p>用馆主的 GitHub 账号登录，整理文字与照片。</p>
 <form id="login">
-<label>GitHub 细粒度令牌<input id="key" type="password" required autocomplete="off" placeholder="github_pat_…" spellcheck="false"></label>
+<label id="keyRow">GitHub 细粒度令牌<input id="key" type="password" required autocomplete="off" placeholder="github_pat_…" spellcheck="false"></label>
+<label id="rememberRow"><input type="checkbox" id="remember"> 在这台设备上加密记住令牌</label>
+<label hidden id="passRow">本机解锁密码<input type="password" id="pass" minlength="12" autocomplete="off" placeholder="至少 12 位，请使用独立密码"></label>
 <button class="ink">进入工作台　 ↗</button>
+<button type="button" hidden id="forget">忘记令牌，重新登录</button>
 </form>
 <details><summary>首次登录</summary>
 <p>登录 ZhiyanCigarecloud 后，<a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">创建细粒度令牌 ↗</a>。选择较短有效期，在 Only select repositories 中只选 zhiyancigarecloud.github.io，将 Contents 设为 Read and write。其他权限保持默认。</p>
-<p>令牌只在本页内存中使用，刷新或退出后需重新填写。请勿将令牌粘贴到文章或聊天中。</p>
+<p>默认只在本页使用。勾选后，本浏览器保存加密副本，刷新后输入本机密码解锁。请勿在共用设备上启用。退出登录会清除副本。请勿将令牌粘贴到文章或聊天中。</p>
 </details></section>
 <p id="status" role="status"></p>
 <section id="desk" hidden>
@@ -37,7 +40,7 @@
 <div class="row"><label>展馆<select id="hall"></select></label><label>分类<select id="category"></select></label><label>写作日期<input id="date" required type="date"></label></div>
 <div class="tools"><label for="body">正文</label><button type="button" id="pick">＋ 插入图片</button></div>
 <input type="file" id="files" accept="image/jpeg,image/png,image/webp" multiple hidden>
-<textarea id="body" rows="13" placeholder="粘贴纯文本，空行分段。图片会插在光标所在位置。"></textarea>
+<textarea id="body" rows="13" placeholder="支持 Markdown，符号后加空格。&#10;# 大标题&#10;## 小标题&#10;&gt; 引用&#10;- 列表&#10;1. 有序列表&#10;**粗体**"></textarea>
 <div class="tools"><span id="count"></span><button class="ink" id="publish">确认发布　 ↗</button></div>
 </fieldset>
 </form>

@@ -43,9 +43,26 @@ export function countArticleWords(tree: Node): number {
   return countWords(visibleText(tree));
 }
 
+/** Reserve h1 for the article title, even for headings inside a poem. */
+export function articleHeadings(){
+  return (tree:Root)=>{
+    const nodes=tree.children as unknown as Node[];
+    if(!nodes.some(node=>hasClass(node,'writing-date'))) return;
+    const headings:Node[]=[];
+    function collect(node:Node){
+      if(node.type==='heading') headings.push(node);
+      node.children?.forEach(collect);
+    }
+    nodes.forEach(collect);
+    if(headings.some(node=>node.depth===1)){
+      for(const node of headings) node.depth=Math.min(6,(node.depth||1)+1);
+    }
+  };
+}
+
 /** Insert the count into every article at build time, including its static HTML. */
-export default function remarkWordCount({labels = {}}: {labels?:Record<string,string>} = {}) {
-  return (tree: Root) => {
+export default function remarkWordCount({labels = {},ranks = {}}: {labels?:Record<string,string>;ranks?:Record<string,string>} = {}) {
+  return (tree: Root,file?:{data?:{frontMatter?:{slug?:string}}}) => {
     const nodes = tree.children as unknown as Node[];
     // The archive query is a permanent category ID. Only change the two
     // generated captions, never a matching phrase in the author's text.
@@ -61,6 +78,10 @@ export default function remarkWordCount({labels = {}}: {labels?:Record<string,st
         if (line?.value) line.value = line.value.replace(' · '+id+' · ',()=> ' · '+name+' · ');
       }
     }
+    const slug=file?.data?.frontMatter?.slug || '';
+    const caption=nodes.find(node=>hasClass(node,'writing-date'));
+    const line=caption?.children?.find(child=>child.type==='text' && child.value?.includes(' · '));
+    if(line?.value && ranks[slug]) line.value=line.value.replace(/ · \d+(?=\s|$)/u,()=> ' · '+ranks[slug]);
     const count = countArticleWords(tree as unknown as Node);
     const dateIndex = nodes.findIndex(node => hasClass(node, 'writing-date'));
     const titleIndex = nodes.findIndex(node => node.type === 'heading' && node.depth === 1);

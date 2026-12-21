@@ -32,31 +32,70 @@ async function sync() {
   const latest = await res.json();
   if (!latest.sha || !latest.categories || !latest.entries) throw Error('请等待工作台部署完成后刷新。');
   catalog = latest;
+  recount();
   categories(value('category') || '诗歌');
+}
+const vault='museum.token.v1';
+let saved;
+try { saved=localStorage.getItem(vault); } catch { $('remember').disabled=true; }
+function loginMode(){
+  $('keyRow').hidden=$('rememberRow').hidden=!!saved;
+  $('key').disabled=!!saved;
+  $('forget').hidden=!saved;
+  $('passRow').hidden=$('pass').disabled=!saved&&!$('remember').checked;
+  $('pass').required=!$('pass').disabled;
+}
+$('remember').onchange=loginMode;
+$('forget').onclick=()=>{
+  localStorage.removeItem(vault);
+  saved=null;
+  $('login').reset();
+  loginMode();
+  status('');
+};
+loginMode();
+async function vaultToken(password,stored){
+  const enc=new TextEncoder();
+  const random=n=>crypto.getRandomValues(new Uint8Array(n));
+  const {salt,iv,data}=stored?JSON.parse(stored):{salt:[...random(16)],iv:[...random(12)]};
+  const material=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);
+  const key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:new Uint8Array(salt),iterations:600000,hash:'SHA-256'},material,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+  const params={name:'AES-GCM',iv:new Uint8Array(iv)};
+  if(stored) return new TextDecoder().decode(await crypto.subtle.decrypt(params,key,new Uint8Array(data)));
+  const bytes=await crypto.subtle.encrypt(params,key,enc.encode(token));
+  return JSON.stringify({salt,iv,data:[...new Uint8Array(bytes)]});
 }
 $('login').onsubmit = async event => {
   event.preventDefault();
-  const button = $('login').querySelector('button');
-  button.disabled = true;
+  const button = $('login').querySelector('button.ink');
+  button.disabled = $('forget').disabled = $('remember').disabled = true;
   token = value('key');
   $('key').value = '';
   status('正在核对馆主身份…');
   try {
+    const password=$('pass').value;
+    if(!saved && $('remember').checked && password.length<12) throw Error('请设置至少 12 位的本机密码。');
+    $('pass').value='';
+    if(saved) token=await vaultToken(password,saved).catch(()=>{throw Error('解锁失败，请检查密码或忘记令牌后重新登录。')});
     const user = await api('/user');
     if (user.login.toLowerCase() !== owner.toLowerCase()) throw Error('仅限馆主登录。');
     const project = await api(repo);
     if (project.owner.id !== user.id || !project.permissions?.push) throw Error('该账号无权发布到这个仓库。');
     await sync();
+    if(!saved && $('remember').checked){
+      const encrypted=await vaultToken(password,null);
+      try {localStorage.setItem(vault,encrypted);} catch {throw Error('浏览器不允许保存，请取消勾选后登录。');}
+    }
     $('gate').hidden = true;
     $('exit').hidden = $('desk').hidden = false;
     status('');
     render();
   } catch(e) { token = ''; status(e.message); }
-  finally {button.disabled = false;}
+  finally {button.disabled = $('forget').disabled = $('remember').disabled = false;}
 };
 $('exit').onclick = () => {
   if (dirty && !confirm('退出会清空未发布的稿件，确定退出？')) return;
-  token = ''; dirty = false; $('editor').reset(); location.reload();
+  try { localStorage.removeItem(vault); } catch {} token = ''; dirty = false; $('editor').reset(); location.reload();
 };
 window.addEventListener('beforeunload', e => {
   if (dirty) {e.preventDefault(); e.returnValue = true;}
@@ -199,14 +238,47 @@ $('narrow').onclick = () => {
 };
 function entry() {
   const hall=value('hall'), category=value('category'), date=value('date');
-  const number=editing && editing.hall===hall && editing.category===category
-    ? editing.number : String((catalog.numbers[hall+'/'+category] || 0)+1).padStart(3,'0');
+  const same=editing && editing.hall===hall && editing.category===category;
+  const peers=catalog.entries.filter(r=>r.hall===hall && r.category===category && r.path!==editing?.path);
+  const number=String(1+peers.filter(r=>r.date<date || (r.date===date && (!same || +r.number<+editing.number))).length).padStart(3,'0');
   const label=[halls[hall],category,number].filter(Boolean).join(' · ');
   const day=date.split('-').map(Number);
   const written=date ? day[0]+'年'+day[1]+'月'+day[2]+'日' : '';
   const blocks=value('body').split(/(\[图片\d+\])|\n[ \t]*\n+/).filter(Boolean).map(s=>s.trim()).filter(Boolean);
   const displayLabel=[halls[hall],displayName(hall,category),number].filter(Boolean).join(' · ');
   return {title:value('title'),hall,category,date,number,label,displayLabel,written,blocks};
+}
+// Only allow the formatting we preview. Keep JSX, imports and expressions inert.
+function formatBlock(text,preview){
+  const fragment=document.createDocumentFragment();
+  let group,previous;
+  const lines=text.split('\n').map(line=>{
+    line=line.replace(/^(#{1,6})(?=[^\s#])/u,'$1 ');
+    const [,prefix='',body]=line.match(/^(#{1,6}\s+|>\s?|[-+*]\s+|\d{1,9}\.\s+)?(.*)$/);
+    const type=prefix.startsWith('#')?'h'+prefix.trim().length:prefix.startsWith('>')?'blockquote':
+      !prefix?'p':/^\d/.test(prefix)?'ol':'ul';
+    const list=type==='ol'||type==='ul';
+    if(type!==previous||type.startsWith('h')){
+      group=document.createElement(type);
+      fragment.append(group);
+      if(type==='ol') group.start=parseInt(prefix,10);
+    }else if(!list)group.append(document.createElement('br'));
+    previous=type;
+    const target=list?group.appendChild(document.createElement('li')):group;
+    const formatted=body.split(/(\*\*[^*\n]+\*\*)/).map((s,i)=>{
+      const bold=i%2===1;
+      const raw=bold?s.slice(2,-2):s;
+      if(bold) target.appendChild(document.createElement('strong')).textContent=raw;
+      else target.append(raw);
+      return bold?'**'+escapeText(raw)+'**':escapeText(raw);
+    }).join('');
+    return {type,line:prefix+formatted};
+  });
+  if(preview) return fragment;
+  return lines.map(({type,line},i)=>{
+    const last=lines[i-1]?.type;
+    return (!i?'':last!==type?'\n\n':type==='p'||type==='blockquote'?'  \n':'\n')+line;
+  }).join('');
 }
 function render() {
   if (!catalog) return;
@@ -220,7 +292,7 @@ function render() {
       const img=new Image(); img.src=photos.get(text).url; img.alt=text; images++; return img;
     }
     count+=text.replace(/\s/g,'').length;
-    const p=document.createElement('p'); p.textContent=text; return p;
+    return formatBlock(text,true);
   }));
   $('count').textContent=count+' 字符 · '+images+' 张图';
 }
@@ -260,7 +332,7 @@ function markdown(item,slug,paths) {
   const data={title,slug:'/'+slug,museum_hall:hall,category,specimen:number,date,hide_table_of_contents:true};
   const lines=Object.entries(data).map(([k,v])=>k+': '+JSON.stringify(v));
   const body=blocks.map(s=>s==='[分隔线]' ? '<hr />' : paths.has(s) ? '!['+escapeText(title)+']('+paths.get(s)+')' :
-    s.split('\n').map(line=>escapeText(line.trim())).join('  \n')).join('\n\n');
+    formatBlock(s,false)).join('\n\n');
   const text=category==='诗歌' ? '<div className="poem">\n\n'+body+'\n\n</div>' : body;
   return ['---',...lines,'---','','<p className="writing-date">'+escapeText(label)+'　写于 <time dateTime="'+date+'">'+written+'</time></p>',
     '',text,'','[← 返回'+escapeText(category || halls[hall])+'目录](/'+hall+'/'+(category?'?category='+encodeURIComponent(category).replaceAll('(','%28').replaceAll(')','%29'):'')+')',''].join('\n');
@@ -329,9 +401,10 @@ $('editor').onsubmit = async event => {
 // successful fast-forward, so the next edit need not wait for Pages.
 function recount() {
   catalog.numbers={};
-  for(const r of catalog.entries) {
+  for(const r of [...catalog.entries].sort((a,b)=>a.date.localeCompare(b.date)||+a.number- +b.number||a.slug.localeCompare(b.slug))) {
     const key=r.hall+'/'+r.category;
-    catalog.numbers[key]=Math.max(catalog.numbers[key]||0,Number(r.number)||0);
+    catalog.numbers[key]=(catalog.numbers[key]||0)+1;
+    r.number=String(catalog.numbers[key]).padStart(3,'0');
   }
 }
 function linkTo(r) {return '/collection/'+encodeURIComponent(r.slug)+'/';}
@@ -364,7 +437,7 @@ function serialize(item,slug,paths) {
   if(!editing) return markdown(item,slug,paths);
   const {source,initial,special}=editing;
   const retitled=source.replace(/^title:.*$/m,()=> 'title: '+JSON.stringify(item.title));
-  if(special || (initial===value('body') && editing.date===item.date && editing.hall===item.hall && editing.category===item.category)) return retitled;
+  if(special || (!/^(?:&#35;|&#62;|&#45; |&#42; |&#43; |\d+&#46; )/m.test(source) && initial===value('body') && editing.date===item.date && editing.hall===item.hall && editing.category===item.category)) return retitled;
   const next=markdown(item,slug,paths);
   const end='\n---\n';
   const front=retitled.slice(0,retitled.indexOf(end)).replace(/^(museum_hall|category|specimen|date):.*$/gm,(_,k)=>
@@ -385,7 +458,7 @@ function readEntry(record,source) {
   }).replace(/^<hr\s*\/>$/gm,'[分隔线]');
   const special=!parts || record.path.endsWith('.mdx') || !/^\d{4}-\d\d-\d\d$/.test(record.date) ||
     /<\/?[a-zA-Z]|^\x60\x60\x60/m.test(body);
-  const initial=special?'':body.replace(/ +\n/g,'\n').replace(/&#(\d+);/g,(_,code)=>String.fromCodePoint(+code)).trim();
+  const initial=special?'':body.replace(/ +\n/g,'\n').replace(/&#(\d{1,7});/g,(entity,code)=>+code<=0x10ffff?String.fromCodePoint(+code):entity).trim();
   return {...record,record,source,initial,assets,special};
 }
 function validPath(r) {
@@ -444,7 +517,7 @@ function filterOptions() {
 function showRecords() {
   const q=value('search').toLowerCase(),hall=value('filterHall'),cat=value('filterCategory');
   const rows=catalog.entries.filter(r=>(!hall||hall===r.hall)&&(!cat||cat===displayName(r.hall,r.category))&&
-    (r.title.toLowerCase().includes(q)||r.number.includes(q))).sort((a,b)=>b.date.localeCompare(a.date));
+    (r.title.toLowerCase().includes(q)||r.number.includes(q))).sort((a,b)=>b.date.localeCompare(a.date)||+a.number- +b.number);
   $('libraryStatus').textContent=rows.length?'共 '+rows.length+' 篇 · 按写作日期排列':'没有匹配的馆藏';
   $('records').replaceChildren(...rows.map(r=>{
     const row=document.createElement('div'),info=document.createElement('div');

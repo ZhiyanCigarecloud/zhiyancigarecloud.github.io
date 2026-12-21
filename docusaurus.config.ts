@@ -3,10 +3,31 @@ import {writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import categories from './src/data/categories.json';
 import labels from './src/data/categoryLabels.json';
-import remarkWordCount from './src/utils/wordCount';
+import remarkWordCount, {articleHeadings} from './src/utils/wordCount';
 import type {Options, ThemeConfig} from '@docusaurus/preset-classic';
 import type {LoadedContent} from '@docusaurus/plugin-content-docs';
 
+// Derive the displayed numbers once for both MDX captions and archive links.
+import {readdirSync,readFileSync} from 'node:fs';
+function buildNumbers(){
+  const yaml=require('js-yaml');
+  const root=join(__dirname,'content');
+  const records=readdirSync(root,{recursive:true,encoding:'utf8'})
+    .filter(path=>/\.mdx?$/.test(path)).map(path=>{
+      const header=readFileSync(join(root,path),'utf8').split(/^---\s*$/m)[1];
+      return yaml.load(header,{schema:yaml.JSON_SCHEMA});
+    }).filter(f=>f?.museum_hall && !f.unlisted && !f.draft && f.slug);
+  const counts:Record<string,number>={};
+  const result:Record<string,string>={};
+  for(const f of records.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) ||
+    Number(a.specimen)-Number(b.specimen) || a.slug.localeCompare(b.slug))){
+    const key=f.museum_hall+'/'+(f.category||'');
+    counts[key]=(counts[key]||0)+1;
+    result[f.slug]=String(counts[key]).padStart(3,'0');
+  }
+  return result;
+}
+const ranks=buildNumbers();
 function museumCollections(): Plugin {
   const numbers: Record<string, number> = {};
   const entries: {path:string; title:string; slug:string; hall:string; category:string; number:string; date:string}[] = [];
@@ -25,10 +46,10 @@ function museumCollections(): Plugin {
         entries.push({
           path:source.replace(/^@site\//,''), title, slug:slug.replace(/^\//,''),
           hall:String(f.museum_hall), category:String(f.category || ''),
-          number:String(f.specimen), date:String(f.date || ''),
+          number:ranks[String(f.slug)] || String(f.specimen), date:String(f.date || ''),
         });
         const key = f.museum_hall + '/' + (f.category || '');
-        numbers[key] = Math.max(numbers[key] || 0, Number(f.specimen) || 0);
+        numbers[key] = Math.max(numbers[key] || 0, Number(ranks[String(f.slug)] || f.specimen) || 0);
       }
       actions.setGlobalData(docs.map(doc => ({
         id: doc.id,
@@ -37,7 +58,7 @@ function museumCollections(): Plugin {
         href: doc.permalink,
         hall: String(doc.frontMatter.museum_hall || ''),
         category: String(doc.frontMatter.category || ''),
-        specimen: String(doc.frontMatter.specimen || '—'),
+        specimen: ranks[String(doc.frontMatter.slug)] || String(doc.frontMatter.specimen || '—'),
         date: String(doc.frontMatter.date || ''),
       })).sort((a, b) => b.date.localeCompare(a.date) || a.specimen.localeCompare(b.specimen)));
     },
@@ -59,7 +80,8 @@ const config: Config = {
   presets: [['classic', {
     docs: {
       path: 'content',
-      remarkPlugins: [[remarkWordCount, {labels}]],
+      beforeDefaultRemarkPlugins: [articleHeadings],
+      remarkPlugins: [[remarkWordCount, {labels,ranks}]],
       routeBasePath: 'collection',
       sidebarPath: false,
       showLastUpdateAuthor: false,
