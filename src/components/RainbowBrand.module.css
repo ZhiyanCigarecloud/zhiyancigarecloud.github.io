@@ -26,3 +26,44 @@
   :global(.museum-header) .title {font-size:12px; letter-spacing:-.03em;}
   :global(.museum-header):has(.icon) :global(.menu-toggle) {padding-left:6px;}
 }
+
+/* Keep the gradient behind the whole homepage, including the header and footer. */
+:global(body):has(:global(.museum-home)) {
+  isolation: isolate;
+}
+:global(body):has(:global(.museum-home))::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background: linear-gradient(125deg, #f9cdd5, #ffdfc0, #fff2bd, #d5ecd1, #cddff7, #e1d4f3);
+  opacity: 0;
+  transform: scale(1.1) translateX(-3%);
+  transition: opacity 650ms ease, transform 900ms cubic-bezier(.2,.7,.2,1);
+}
+:global(html[data-theme="dark"]) :global(body):has(:global(.museum-home))::after {
+  background: linear-gradient(125deg, #3f2333, #422b24, #3c3522, #234036, #253454, #37284e);
+}
+:global(body):has(:global(.museum-home)):has(.rainbow)::after {
+  opacity: .9;
+  transform: none;
+}
+:global(body):has(:global(.museum-home)):has(.rainbow) :global(.museum-header) .rainbow {
+  background-color: transparent;
+}
+.flip {
+  animation: foldTurn 540ms cubic-bezier(.2,.7,.25,1) both;
+}
+@keyframes foldTurn {
+  0% { opacity: .35; transform: perspective(180px) rotateY(-85deg) rotate(-8deg) scale(.85); }
+  65% { opacity: 1; transform: perspective(180px) rotateY(12deg) rotate(3deg) scale(1.12); }
+  100% { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :global(body):has(:global(.museum-home))::after { transition: none; transform: none; }
+  .flip { animation: none; }
+}
+@media (forced-colors: active) {
+  :global(body):has(:global(.museum-home))::after { display: none; }
+}

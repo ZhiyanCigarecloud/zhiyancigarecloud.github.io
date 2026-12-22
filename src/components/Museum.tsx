@@ -23,6 +23,8 @@ function MuseumBrand(){
   const {pathname}=useLocation();
   const brandImage=useBaseUrl('/img/brand-origami-rex.png');
   const [rainbow,setRainbow]=useState(false);
+  const [animateIcon,setAnimateIcon]=useState(false);
+  const iconClass=`museum-brand-symbol ${styles.icon}${animateIcon ? ` ${styles.flip}` : ''}`;
   const taps=useRef(0);
   const timer=useRef<number | undefined>(undefined);
   useEffect(()=>{
@@ -35,6 +37,7 @@ function MuseumBrand(){
     window.clearTimeout(timer.current);
     if(++taps.current===6){
       taps.current=0;
+      setAnimateIcon(true);
       setRainbow(!rainbow);
       try { sessionStorage.setItem('museum.rainbow',rainbow?'no':'yes'); } catch {}
       return;
@@ -50,14 +53,14 @@ function MuseumBrand(){
   }
   return <Link to="/" className={rainbow?'museum-brand '+styles.rainbow:'museum-brand'}
     aria-label="纸烟的博物馆奇妙夜，返回首页" draggable={false}>
-    {rainbow ? <svg className={'museum-brand-symbol '+styles.icon} viewBox="0 0 256 256" width="44" height="44" aria-hidden="true" onClick={tap}>
+    {rainbow ? <svg className={iconClass} viewBox="0 0 256 256" width="44" height="44" aria-hidden="true" onClick={tap}>
       <path fill="var(--red)" d="M184 42 235 53 243 68 241 70 200 76 236 92 229 100 186 92 171 65Z"/>
       <path fill="var(--orange)" d="M179 42 166 63 182 103 177 119 170 106 148 84 157 56Z"/>
       <path fill="var(--gold)" d="M178 122 194 124 199 134 196 146 190 130 173 134Z"/>
       <path fill="var(--green)" d="M144 87 168 108 176 123 158 154 148 130 102 111Z"/>
       <path fill="var(--blue)" d="M101 113 145 137 157 161 122 189 129 203 151 209 166 215 111 215 102 188 121 161 107 149Z"/>
       <path fill="var(--violet)" d="M13 153 99 112 102 145Z"/>
-    </svg> : <img className={'museum-brand-symbol '+styles.icon} src={brandImage} width="44" height="44" alt="" aria-hidden="true" draggable={false} onClick={tap}/>}
+    </svg> : <img className={iconClass} src={brandImage} width="44" height="44" alt="" aria-hidden="true" draggable={false} onClick={tap}/>}
     <span className={'museum-brand-text '+styles.title}>纸烟的博物馆奇妙夜</span>
   </Link>;
 }
