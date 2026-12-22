@@ -1,4 +1,5 @@
 /* Museum editorial: a printed cover, exhibition index, and quiet reading pages. */
+/* Museum editorial: a printed cover, exhibition index, and quiet reading pages. */
 :root {--museum-paper:#f3f1e9; --museum-night:#292b2c; --museum-hall:#28333c; --museum-line:#c9c6ba; --museum-muted:#69685e; --museum-surface:#f8f6ee; --ifm-heading-font-family:'Huiwen Mincho',serif; --ifm-heading-font-weight:400;}
 body {font-synthesis:none; text-size-adjust:100%; -webkit-text-size-adjust:100%; background-color:var(--museum-paper); background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.065' filter='url(%23n)'/%3E%3C/svg%3E");}
 body::before {display:none;}
@@ -391,7 +392,11 @@ html[data-theme=dark] .hall-card[data-hall=wild] {--hall-tint:#29352c; --hall-in
 html[data-theme=dark] .hall-card[data-hall=amber] {--hall-tint:#3c3224; --hall-ink:#e3c382;}
 html[data-theme=dark] .hall-card[data-hall=fragments] {--hall-tint:#33303b; --hall-ink:#c6bdd4;}
 html[data-theme=dark] .hall-visual {border-color:var(--museum-line);}
-html[data-theme=dark] .contact-illustration img {mix-blend-mode:normal;}
+html[data-theme=dark] .contact-illustration img {
+  /* The inverted paper blends into the page while the outline stays legible. */
+  filter: contrast(1.2) invert(1) hue-rotate(180deg) saturate(1.12);
+  mix-blend-mode: screen;
+}
 html[data-theme=dark] .museum-click-ripple {border-color:var(--museum-mineral); background:transparent;}
 @media(max-width:820px) {
   .museum-header {column-gap:12px;}
