@@ -27,11 +27,11 @@
   :global(.museum-header):has(.icon) :global(.menu-toggle) {padding-left:6px;}
 }
 
-/* Keep the gradient behind the whole homepage, including the header and footer. */
-:global(body):has(:global(.museum-home)) {
+/* The header carries the rainbow state across public pages. */
+:global(body):has(:global(.museum-header)) {
   isolation: isolate;
 }
-:global(body):has(:global(.museum-home))::after {
+:global(body):has(:global(.museum-header))::after {
   content: '';
   position: fixed;
   inset: 0;
@@ -42,14 +42,15 @@
   transform: scale(1.1) translateX(-3%);
   transition: opacity 650ms ease, transform 900ms cubic-bezier(.2,.7,.2,1);
 }
-:global(html[data-theme="dark"]) :global(body):has(:global(.museum-home))::after {
+:global(html[data-theme="dark"]) :global(body):has(:global(.museum-header))::after {
   background: linear-gradient(125deg, #3f2333, #422b24, #3c3522, #234036, #253454, #37284e);
 }
-:global(body):has(:global(.museum-home)):has(.rainbow)::after {
+:global(body):has(.rainbow)::after {
   opacity: .9;
   transform: none;
 }
-:global(body):has(:global(.museum-home)):has(.rainbow) :global(.museum-header) .rainbow {
+:global(body):has(.rainbow) :global(.museum-header),
+:global(body):has(.rainbow) :global(.museum-header) .rainbow {
   background-color: transparent;
 }
 .flip {
@@ -61,9 +62,9 @@
   100% { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :global(body):has(:global(.museum-home))::after { transition: none; transform: none; }
+  :global(body):has(:global(.museum-header))::after { transition: none; transform: none; }
   .flip { animation: none; }
 }
 @media (forced-colors: active) {
-  :global(body):has(:global(.museum-home))::after { display: none; }
+  :global(body):has(:global(.museum-header))::after { display: none; }
 }
