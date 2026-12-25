@@ -432,7 +432,14 @@ body{display:block;background:#151b36;padding:0}
 .btn-primary,.btn-icon{min-height:36px;height:36px;padding:0}
 html{scrollbar-width:none;overscroll-behavior:contain}
 ::-webkit-scrollbar{display:none}
-#advance{margin:8px auto 0;background:none;border:none;color:#504a80;cursor:pointer;font-size:13px}</style>
+#advance{margin:8px auto 0;background:none;border:none;color:#504a80;cursor:pointer;font-size:13px}
+#levels{padding:8px 12px;background:#242e53;color:#f4f3ff;border-radius:12px;font-size:13px}
+#levels label{display:flex;gap:10px;align-items:center;min-height:34px}
+#levels input{min-width:0;flex:1;accent-color:#b6c4ff}
+#levels output{width:39px;text-align:right}
+#levels [hidden]{display:none}
+#btn-sound[aria-expanded=true]{background:#515c89}
+</style>
 </head>
 <body>
   <main class="widget-card" aria-label="像素小龙番茄钟">
@@ -478,7 +485,7 @@ html{scrollbar-width:none;overscroll-behavior:contain}
 
       <button id="btn-toggle" class="btn-primary" type="button">开始</button>
 
-      <button id="btn-sound" class="btn-icon" type="button" title="提示音已开启" aria-label="切换提示音">
+      <button id="btn-sound" class="btn-icon" type="button" title="音量" aria-label="音量" aria-expanded="false" aria-controls="levels">
         <svg id="icon-sound-on" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
           <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
@@ -494,6 +501,11 @@ html{scrollbar-width:none;overscroll-behavior:contain}
 
     </div>
   
+<section id="levels" hidden>
+<label>提示音<input id="bell" type="range" min="0" max="100" value="80"><output id="bellPct"></output></label>
+<label id="songLevel">本地音乐<input id="songVol" type="range" min="0" max="100" value="80"><output id="songPct"></output></label>
+<div id="deviceLevel">网易云音乐 · 设备媒体音量</div>
+</section>
 <section class="music">
 <button id="deck" aria-expanded="false" aria-controls="slot">
 <img id="cover" alt="歌单原封面">
@@ -703,7 +715,7 @@ html{scrollbar-width:none;overscroll-behavior:contain}
             osc.frequency.setValueAtTime(freq, now + idx * 0.18);
 
             gain.gain.setValueAtTime(0.0001, now + idx * 0.18);
-            gain.gain.exponentialRampToValueAtTime(0.12, now + idx * 0.18 + 0.04);
+            gain.gain.exponentialRampToValueAtTime(Number(bell.value)*0.004, now + idx * 0.18 + 0.04);
             gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.18 + 1.1);
 
             osc.connect(gain);
@@ -792,7 +804,7 @@ el('source').onclick=()=>{localMode[currentMode]=!localMode[currentMode];musicUI
 function stopCloud(){if(slot.firstChild){slot.replaceChildren();expand(false)}}
 function musicUI(){clearTimeout(advanceTimer);
  const rest=currentMode==='short',local=localMode[currentMode];
- document.body.classList.toggle('rest',rest);cover(rest);
+ el('songLevel').hidden=!local;el('deviceLevel').hidden=local;document.body.classList.toggle('rest',rest);cover(rest);
  el('tag').textContent=rest?'短休歌单':'专注歌单';
  el('album').textContent=local?'本地音乐':rest?'Future Garage｜Amibient':'^^';
  el('source').textContent=local?'网易云歌单':'本地音乐';
@@ -909,15 +921,28 @@ function updateUI() {
 
       btnReset.addEventListener('click', resetTimer);
 
-      btnSound.addEventListener('click', () => {
-        soundEnabled = !soundEnabled;
-        iconSoundOn.classList.toggle('hidden-icon', !soundEnabled);
-        iconSoundOff.classList.toggle('hidden-icon', soundEnabled);
-        btnSound.title = soundEnabled ? '提示音已开启' : '提示音已静音';
-        if (soundEnabled) {
-          playGentleChime();
-        }
-      });
+
+const bell=el('bell'),volume=el('songVol'),levels=el('levels');
+function syncLevels(){
+ soundEnabled=Number(bell.value)>0;
+ iconSoundOn.classList.toggle('hidden-icon',!soundEnabled);
+ iconSoundOff.classList.toggle('hidden-icon',soundEnabled);
+ el('bellPct').textContent=bell.value+'%';
+ el('songPct').textContent=volume.value+'%';
+ player.volume=Number(volume.value)/100;
+ player.muted=player.volume===0;
+ try{localStorage.setItem('museum-levels',JSON.stringify([bell.value,volume.value]))}catch{}
+}
+try{const saved=JSON.parse(localStorage.getItem('museum-levels'));if(Array.isArray(saved)){[bell.value,volume.value]=saved}}catch{}
+syncLevels();
+bell.oninput=volume.oninput=syncLevels;
+bell.onchange=playGentleChime;
+btnSound.onclick=()=>{
+ levels.hidden=!levels.hidden;
+ btnSound.setAttribute('aria-expanded',String(!levels.hidden));
+ if(!levels.hidden)levels.scrollIntoView({block:'nearest'});
+};
+
 
       
 const film=document.createElement('canvas');
@@ -939,7 +964,10 @@ function setup(){
  const im=g.getImageData(0,0,1680,1260),p=new Uint32Array(im.data.buffer),q=new Int32Array(p.length);
  let a=0,n=0;
  function visit(i){if(p[i]===4294967295){p[i]=0;q[n++]=i}}
- visit(0);while(a<n){let i=q[a++];visit(i-1);visit(i+1);visit(i-1680);visit(i+1680)}
+ visit(0);
+ // Clear the enclosed background between the legs, preserving both white stripes.
+ visit((111*9+4)*1680+122*9+4);
+ while(a<n){let i=q[a++];visit(i-1);visit(i+1);visit(i-1680);visit(i+1680)}
  g.putImageData(im,0,0);g.clearRect(0,400,810,265);
  g.clearRect(169*9,60*9,9,9);
  h.scale(9,9);h.fillStyle='#191f43';h.fillRect(0,0,187,140);
