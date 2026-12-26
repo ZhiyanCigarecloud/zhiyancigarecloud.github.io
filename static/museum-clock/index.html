@@ -433,6 +433,12 @@ body{display:block;background:#151b36;padding:0}
 html{scrollbar-width:none;overscroll-behavior:contain}
 ::-webkit-scrollbar{display:none}
 #advance{margin:8px auto 0;background:none;border:none;color:#504a80;cursor:pointer;font-size:13px}
+
+.music[hidden]{display:none}
+body.exam .art-stage{height:calc(100vw - 146px)}
+body.exam .timer-mask{left:calc(50% - max(88.93px, (100vw - 146px)*.61333));width:max(87px, (100vw - 146px)*.6)}
+body.exam .mode-pill.active{background:#554461;color:#ffe8af}
+.mode-pill{white-space:nowrap;font-size:clamp(12px,3.4vw,14px)}
 </style>
 </head>
 <body>
@@ -441,6 +447,7 @@ html{scrollbar-width:none;overscroll-behavior:contain}
       <div class="mode-group" role="tablist" aria-label="计时模式">
         <button class="mode-pill active" data-mode="focus" role="tab" aria-selected="true">专注 25:00</button>
         <button class="mode-pill" data-mode="short" role="tab" aria-selected="false">短休 05:00</button>
+        <button class="mode-pill" data-mode="exam" role="tab" aria-selected="false">模拟考试</button>
       </div>
     </div>
 
@@ -612,6 +619,7 @@ html{scrollbar-width:none;overscroll-behavior:contain}
 
       const MODES = {
         focus: { label: '专注', minutes: 25, color: '#6CA8FF' },
+        exam: {label:'模拟考试', minutes:120, color:'#ffdb91'},
         short: { label: '短休', minutes: 5,  color: '#9DE085' },
       };
 
@@ -643,6 +651,7 @@ html{scrollbar-width:none;overscroll-behavior:contain}
 
       // ================= 像素倒计时 SVG 渲染 =================
       function formatTime(sec) {
+        if(currentMode==='exam')return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).join(':');
         const m = Math.floor(sec / 60);
         const s = sec % 60;
         return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
@@ -788,6 +797,7 @@ function skip(d){
 }
 el('prev').onclick=()=>skip(-1);el('next').onclick=()=>skip(1);
 function expand(v){
+ if(currentMode==='exam')return;
  opened=v;el('advance').hidden=!v;navUI();deck.setAttribute('aria-expanded',v);
  slot.hidden=!v;
  if(v&&!slot.firstChild){
@@ -806,14 +816,19 @@ function expand(v){
 deck.onclick=()=>expand(!opened);
 function musicUI(){clearTimeout(advanceTimer);
  const rest=currentMode==='short';
- document.body.classList.toggle('rest',rest);cover(rest);
+ document.body.classList.toggle('rest',rest);
+ const exam=currentMode==='exam';
+ document.body.classList.toggle('exam',exam);
+ document.querySelector('.music').hidden=exam;
+ if(exam){opened=false;deadlineMs=0;slot.replaceChildren();deck.setAttribute('aria-expanded','false');return}
+ cover(rest);
  el('tag').textContent=rest?'短休歌单':'专注歌单';
  el('album').textContent=rest?'Future Garage｜Amibient':'^^';
  slot.replaceChildren();expand(opened);
 }
 function updateUI() {
         const formatted = formatTime(remainingSeconds);
-        renderPixelClock(formatted);
+        renderPixelClock(formatted);pixelClockSvg.setAttribute('aria-label',formatted);
 
         const ratio = totalSeconds > 0 ? (remainingSeconds / totalSeconds) * 100 : 0;
         progressFill.style.width = Math.max(0, Math.min(100, ratio)) + '%';
@@ -843,6 +858,12 @@ function updateUI() {
       }
 
       function startTimer() {
+        if(soundEnabled && currentMode==='exam'){
+          try{
+            audioCtx ||= new (window.AudioContext||window.webkitAudioContext)();
+            if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+          }catch{}
+        }
         if (isRunning) return;
         if (isAlerting || remainingSeconds <= 0) {
           resetTimer();
@@ -957,15 +978,42 @@ function frame(){
  const t=performance.now(), b=(t+1450)%3700;
  const active=artImage.complete && artImage.naturalWidth===1680 && artImage.src===original;
  const sleep=currentMode==="short";const blink=sleep?2:active && b>3420 ? (b>3480 && b<3640?2:1):0;
- const pen=active && isRunning && currentMode==='focus' ? [0,1,1,0,1,0,0,1,0,0,0,0][Math.floor(t/155)%12]:0;
- const wag=active&&!sleep?[0,0,1,2,3,3,2,1,0,0,0,0,0,1,2,2,1,0][Math.floor(t/150)%18]:0;
- if(!active)return;const key=[sleep?Math.floor(t/120):-1,blink,pen,wag].join('-');
+ const exam=currentMode==="exam",rush=exam&&isRunning;
+ const pen=active && isRunning && !sleep ? [0,1,1,0,1,0,0,1,0,0,0,0][Math.floor(t/(rush?85:155))%12]:0;
+ const wag=exam?(rush?[0,1,2,3,4,3,2,1][Math.floor(t/90)%8]:0):active&&!sleep?[0,0,1,2,3,3,2,1,0,0,0,0,0,1,2,2,1,0][Math.floor(t/150)%18]:0;
+ if(!active)return;const key=[rush?Math.floor(t/70):-1,sleep?Math.floor(t/120):-1,blink,pen,wag].join('-');
  if(last===key)return;
  last=key;
  
  if(!lastSetup){setup();lastSetup=true}
  ctx.drawImage(sky,0,0,1680/9,140);
  ctx.drawImage(sprite,0,0,1680/9,140);
+
+ if(rush){
+   // Two staggered sweat drops above the brow.
+   for(let i=0;i<2;i++){
+     const f=((t+540*i)%1420)/1420;
+     if(f>.82)continue;
+     const x=104-7*i-Math.round(f*7),y=49+7*i-Math.round(30*f-32*f*f);
+     const c='#67cdfc';
+     if(f<.1||f>.7){paint(x,y,2,2,c);continue}
+     paint(x+1,y,1,2,c);paint(x,y+2,3,2,c);
+     paint(x-1,y+4,5,2,c);paint(x,y+6,3,1,'#4085dd');
+     paint(x,y+3,1,2,'#e7fbff');
+   }
+   // Sparks jump outward from the point of contact with the paper.
+   const gold='#ffd454',hot='#fff6af',red='#ff7846';
+   paint(114,97,3,1,hot);paint(115,96,1,3,gold);
+   for(const [dx,dy,offset] of [[-14,-7,0],[-9,-14,170],[9,-10,320],[15,-5,80],[-17,-3,410]]){
+     const f=((t+offset)%700)/700;
+     if(f>.8)continue;
+     const x=115+Math.round(dx*f),y=97+Math.round(dy*f+4*f*f);
+     const color=f<.3?hot:f<.56?gold:red;
+     paint(x,y,1,1,color);
+     if(f<.53)paint(x-Math.sign(dx),y+1,1,1,gold);
+     if(f>.33&&f<.5){paint(x-1,y,3,1,gold);paint(x,y-1,1,3,gold);paint(x,y,1,1,hot)}
+   }
+ }
  if(sleep){
  for(let i=0;i<3;i++){
  const f=((t/3600+i/3)%1),x=99-Math.round(24*f+2*Math.sin(f*6)),y=49-Math.round(f*37),w=4+Math.floor(f*5);
