@@ -1,6 +1,7 @@
 import {categoryLabel} from '../utils/categories';
 import React, {useEffect, useState} from 'react';
 import Layout from '@theme/Layout';
+import Head from '@docusaurus/Head';
 import Link from '@docusaurus/Link';
 import {useHistory} from '@docusaurus/router';
 import useBrokenLinks from '@docusaurus/useBrokenLinks';
@@ -26,6 +27,9 @@ export default function Home() {
   }
   useBrokenLinks().collectAnchor('curator');
   return <Layout title="首页" description={curator}>
+    <Head>
+      <meta name="google-site-verification" content="XvuaR4N4jIprPcmcBHCakEaUktQJWp_qjLta2FFfjs8" />
+    </Head>
     <main id="main-content" className="museum-home"><div className="hero-watermark" aria-hidden="true">奇妙夜</div>
       <section className="museum-hero" aria-labelledby="welcome-title">
         <div className="hero-copy">
