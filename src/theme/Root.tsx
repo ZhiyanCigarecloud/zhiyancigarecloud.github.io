@@ -1,4 +1,5 @@
 import React, {useEffect} from 'react';
+import {clockPanelPlacement} from '../utils/clockPanel';
 
 /** Keep click feedback across page changes without delaying navigation. */
 export default function Root({children}: {children: React.ReactNode}) {
@@ -35,12 +36,13 @@ export default function Root({children}: {children: React.ReactNode}) {
 
 
 function useClockDock(toggle: {current: HTMLButtonElement | null}, shown: boolean) {
+  const wakeRef = React.useRef<(() => void) | null>(null);
   useEffect(() => {
     const target = toggle.current;
     const parent = target?.parentElement;
     const bounds = parent?.parentElement;
-    if (!target || !parent || !bounds || shown) return;
-    const button = target, dock = parent;
+    if (!target || !parent || !bounds) return;
+    const button = target, dock = parent, board = bounds;
 
     const key = 'museum-clock-dock-v1';
     let left = false;
@@ -56,6 +58,16 @@ function useClockDock(toggle: {current: HTMLButtonElement | null}, shown: boolea
     const rangeX = () => Math.max(0, bounds.clientWidth - button.offsetWidth);
     const rangeY = () => Math.max(0, bounds.clientHeight - button.offsetHeight);
     function place(x: number, y: number) {
+      const ballX = rangeX() + x;
+      const ballY = rangeY() + y;
+      const panel = clockPanelPlacement(board.clientWidth, board.clientHeight,
+        ballX, ballY, button.offsetWidth, button.offsetHeight);
+      // Position the iframe relative to this same draggable dock. Recompute
+      // while moving, not just after release; it also works before first open.
+      dock.style.setProperty('--clock-panel-left', (panel.x - ballX) + 'px');
+      dock.style.setProperty('--clock-panel-top', (panel.y - ballY) + 'px');
+      dock.style.setProperty('--clock-panel-width', panel.width + 'px');
+      dock.style.setProperty('--clock-panel-height', panel.height + 'px');
       dock.style.transform = 'translate(' + x + 'px,' + y + 'px)';
     }
     function snap() {
@@ -67,7 +79,7 @@ function useClockDock(toggle: {current: HTMLButtonElement | null}, shown: boolea
     let dragging = false, suppressClick = false, hovering = false;
     let hold = 0, idle = 0;
     function fade() {
-      if (pointer === null && !hovering && !button.matches(':focus-visible')) {
+      if (button.getAttribute('aria-expanded') !== 'true' && pointer === null && !hovering && !button.matches(':focus-visible')) {
         button.style.opacity = '0.38';
       }
     }
@@ -159,17 +171,24 @@ function useClockDock(toggle: {current: HTMLButtonElement | null}, shown: boolea
     observer.observe(bounds);
     snap();
     wake();
+    wakeRef.current = wake;
     return () => {
       controller.abort();
       observer.disconnect();
       window.clearTimeout(hold);
       window.clearTimeout(idle);
+      wakeRef.current = null;
       dock.style.transform = '';
+      for (const property of ['left', 'top', 'width', 'height']) {
+        dock.style.removeProperty('--clock-panel-' + property);
+      }
       button.style.opacity = '';
       button.style.scale = '';
       button.style.cursor = 'pointer';
     };
-  }, [toggle, shown]);
+  }, [toggle]);
+  // Opening/closing wakes the button without resetting the dock or its drag handlers.
+  useEffect(() => {wakeRef.current?.();}, [shown]);
 }
 
 function Pomodoro() {
@@ -201,11 +220,11 @@ function Pomodoro() {
   return <aside aria-label="小龙番茄钟" style={{position:'fixed',pointerEvents:'none',left:'max(14px, env(safe-area-inset-left))',top:'max(18px, env(safe-area-inset-top))',right:'max(14px, env(safe-area-inset-right))',bottom:'max(18px, env(safe-area-inset-bottom))',zIndex:1001}}>
     <div style={{position:'absolute',right:0,bottom:0,pointerEvents:'auto'}}>
     {loaded && <iframe id="museum-clock" title="小龙番茄钟" src="/museum-clock/index.html" allow="autoplay"
-      style={{position:'absolute',display:shown?'block':'none',right:0,bottom:64,width:'min(440px, 100vw - 28px, 100dvh - 110px)',height:'min(440px, 100vw - 28px, 100dvh - 110px)',minWidth:'min(300px, 100vw - 28px)',maxWidth:'none',border:0,borderRadius:20,background:'#151b36',boxShadow:'0 12px 48px #12122a55'}}/>}
+      style={{position:'absolute',display:shown?'block':'none',left:'var(--clock-panel-left)',top:'var(--clock-panel-top)',width:'var(--clock-panel-width)',height:'var(--clock-panel-height)',maxWidth:'none',border:0,borderRadius:20,background:'#151b36',boxShadow:'0 12px 48px #12122a55'}}/>}
     <button ref={toggle} type="button" aria-label={shown?'收起番茄钟':'打开番茄钟'} aria-expanded={shown} aria-controls={loaded?'museum-clock':undefined}
       onClick={()=>{setLoaded(true);setShown(!shown);}}
-      title={shown?'收起番茄钟':'点击打开，长按拖动'}
-      style={{touchAction:shown?'auto':'none',userSelect:'none',WebkitTouchCallout:'none',transition:'opacity 240ms, scale 120ms',display:'grid',placeItems:'center',width:54,height:54,padding:0,borderRadius:'50%',background:'#22274b',border:'2px solid #ada6e1',boxShadow:'0 5px 18px #17113240',cursor:'pointer'}}>
+      title={shown?'点击收起，长按拖动':'点击打开，长按拖动'}
+      style={{position:'relative',zIndex:1,touchAction:'none',userSelect:'none',WebkitTouchCallout:'none',transition:'opacity 240ms, scale 120ms',display:'grid',placeItems:'center',width:54,height:54,padding:0,borderRadius:'50%',background:'#22274b',border:'2px solid #ada6e1',boxShadow:'0 5px 18px #17113240',cursor:'pointer'}}>
       <svg width="32" height="32" viewBox="0 0 16 16" aria-hidden="true">
        {shown?<path d="M4 4L12 12M12 4L4 12" stroke="#fff1cc" strokeWidth="1.3"/>:<g shapeRendering="crispEdges">
         <path fill="#f58797" d="M4 5h8v1h2v2h1v4h-2v2H3v-2H1V8h1V6h2z"/>
