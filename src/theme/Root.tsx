@@ -34,10 +34,149 @@ export default function Root({children}: {children: React.ReactNode}) {
 }
 
 
+function useClockDock(toggle: {current: HTMLButtonElement | null}, shown: boolean) {
+  useEffect(() => {
+    const target = toggle.current;
+    const parent = target?.parentElement;
+    const bounds = parent?.parentElement;
+    if (!target || !parent || !bounds || shown) return;
+    const button = target, dock = parent;
+
+    const key = 'museum-clock-dock-v1';
+    let left = false;
+    let heightRatio = 1;
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || 'null');
+      if (typeof saved?.left === 'boolean' && Number.isFinite(saved.y)) {
+        left = saved.left;
+        heightRatio = Math.max(0, Math.min(1, saved.y));
+      }
+    } catch { /* Storage can be disabled. */ }
+
+    const rangeX = () => Math.max(0, bounds.clientWidth - button.offsetWidth);
+    const rangeY = () => Math.max(0, bounds.clientHeight - button.offsetHeight);
+    function place(x: number, y: number) {
+      dock.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+    }
+    function snap() {
+      place(left ? -rangeX() : 0, (heightRatio - 1) * rangeY());
+    }
+
+    let pointer: number | null = null;
+    let startX = 0, startY = 0, originX = 0, originY = 0;
+    let dragging = false, suppressClick = false, hovering = false;
+    let hold = 0, idle = 0;
+    function fade() {
+      if (pointer === null && !hovering && !button.matches(':focus-visible')) {
+        button.style.opacity = '0.38';
+      }
+    }
+    function wake() {
+      button.style.opacity = '1';
+      window.clearTimeout(idle);
+      idle = window.setTimeout(fade, 2500);
+    }
+    function enter(e: PointerEvent) {
+      hovering = e.pointerType === 'mouse';
+      wake();
+    }
+    function leave() {
+      hovering = false;
+      wake();
+    }
+    function down(e: PointerEvent) {
+      if (!e.isPrimary || e.button !== 0 || pointer !== null) return;
+      pointer = e.pointerId;
+      suppressClick = false;
+      startX = e.clientX;
+      startY = e.clientY;
+      button.setPointerCapture(pointer);
+      wake();
+      hold = window.setTimeout(() => {
+        dragging = suppressClick = true;
+        originX = left ? -rangeX() : 0;
+        originY = (heightRatio - 1) * rangeY();
+        button.style.cursor = 'grabbing';
+        button.style.scale = '1.08';
+      }, 350);
+    }
+    function move(e: PointerEvent) {
+      if (pointer !== e.pointerId) return;
+      const dx = e.clientX - startX, dy = e.clientY - startY;
+      if (!dragging) {
+        if (Math.hypot(dx, dy) > 9) {
+          window.clearTimeout(hold);
+          suppressClick = true;
+        }
+        return;
+      }
+      place(Math.max(-rangeX(), Math.min(0, originX + dx)),
+            Math.max(-rangeY(), Math.min(0, originY + dy)));
+    }
+    function finish(e?: PointerEvent) {
+      if (pointer === null || (e && pointer !== e.pointerId)) return;
+      window.clearTimeout(hold);
+      pointer = null;
+      if (dragging && e?.type === 'pointerup') {
+        left = originX + e.clientX - startX < -rangeX() / 2;
+        heightRatio = Math.max(0, Math.min(1, 1 + (originY + e.clientY - startY) / (rangeY() || 1)));
+        try {
+          localStorage.setItem(key, JSON.stringify({left, y: heightRatio}));
+        } catch { /* Keep the current position in memory. */ }
+      }
+      dragging = false;
+      button.style.cursor = 'pointer';
+      button.style.scale = '';
+      snap();
+      wake();
+    }
+    function click(e: MouseEvent) {
+      if (suppressClick && e.detail !== 0) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+      suppressClick = false;
+    }
+    function context(e: MouseEvent) { e.preventDefault(); }
+    const controller = new AbortController();
+    const options = {signal: controller.signal};
+    button.addEventListener('pointerdown', down, options);
+    button.addEventListener('pointermove', move, options);
+    button.addEventListener('pointerup', finish, options);
+    button.addEventListener('pointercancel', finish, options);
+    button.addEventListener('lostpointercapture', finish, options);
+    button.addEventListener('pointerenter', enter, options);
+    button.addEventListener('pointerleave', leave, options);
+    button.addEventListener('focus', wake, options);
+    button.addEventListener('blur', leave, options);
+    button.addEventListener('contextmenu', context, options);
+    button.addEventListener('click', click, {...options, capture:true});
+    window.addEventListener('scroll', fade, {...options, capture:true, passive:true});
+    window.addEventListener('blur', () => finish(), options);
+    const observer = new ResizeObserver(() => {
+      if (!dragging) snap();
+    });
+    observer.observe(bounds);
+    snap();
+    wake();
+    return () => {
+      controller.abort();
+      observer.disconnect();
+      window.clearTimeout(hold);
+      window.clearTimeout(idle);
+      dock.style.transform = '';
+      button.style.opacity = '';
+      button.style.scale = '';
+      button.style.cursor = 'pointer';
+    };
+  }, [toggle, shown]);
+}
+
 function Pomodoro() {
   const [shown,setShown] = React.useState(false);
   const [loaded,setLoaded] = React.useState(false);
   const toggle = React.useRef<HTMLButtonElement>(null);
+  useClockDock(toggle, shown);
   useEffect(() => {
     if (!shown) return;
     function close(e: KeyboardEvent) {
@@ -59,12 +198,14 @@ function Pomodoro() {
       window.removeEventListener('message',message);
     };
   },[shown]);
-  return <aside aria-label="小龙番茄钟" style={{position:'fixed',right:'max(14px, env(safe-area-inset-right))',bottom:'max(18px, env(safe-area-inset-bottom))',zIndex:1001}}>
+  return <aside aria-label="小龙番茄钟" style={{position:'fixed',pointerEvents:'none',left:'max(14px, env(safe-area-inset-left))',top:'max(18px, env(safe-area-inset-top))',right:'max(14px, env(safe-area-inset-right))',bottom:'max(18px, env(safe-area-inset-bottom))',zIndex:1001}}>
+    <div style={{position:'absolute',right:0,bottom:0,pointerEvents:'auto'}}>
     {loaded && <iframe id="museum-clock" title="小龙番茄钟" src="/museum-clock/index.html" allow="autoplay"
       style={{position:'absolute',display:shown?'block':'none',right:0,bottom:64,width:'min(440px, 100vw - 28px, 100dvh - 110px)',height:'min(440px, 100vw - 28px, 100dvh - 110px)',minWidth:'min(300px, 100vw - 28px)',maxWidth:'none',border:0,borderRadius:20,background:'#151b36',boxShadow:'0 12px 48px #12122a55'}}/>}
     <button ref={toggle} type="button" aria-label={shown?'收起番茄钟':'打开番茄钟'} aria-expanded={shown} aria-controls={loaded?'museum-clock':undefined}
       onClick={()=>{setLoaded(true);setShown(!shown);}}
-      style={{display:'grid',placeItems:'center',width:54,height:54,padding:0,borderRadius:'50%',background:'#22274b',border:'2px solid #ada6e1',boxShadow:'0 5px 18px #17113240',cursor:'pointer'}}>
+      title={shown?'收起番茄钟':'点击打开，长按拖动'}
+      style={{touchAction:shown?'auto':'none',userSelect:'none',WebkitTouchCallout:'none',transition:'opacity 240ms, scale 120ms',display:'grid',placeItems:'center',width:54,height:54,padding:0,borderRadius:'50%',background:'#22274b',border:'2px solid #ada6e1',boxShadow:'0 5px 18px #17113240',cursor:'pointer'}}>
       <svg width="32" height="32" viewBox="0 0 16 16" aria-hidden="true">
        {shown?<path d="M4 4L12 12M12 4L4 12" stroke="#fff1cc" strokeWidth="1.3"/>:<g shapeRendering="crispEdges">
         <path fill="#f58797" d="M4 5h8v1h2v2h1v4h-2v2H3v-2H1V8h1V6h2z"/>
@@ -74,5 +215,6 @@ function Pomodoro() {
        </g>}
       </svg>
     </button>
+    </div>
   </aside>;
 }
