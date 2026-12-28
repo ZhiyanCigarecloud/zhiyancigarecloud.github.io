@@ -1040,14 +1040,9 @@ async function insertMedia(parts,replace,missing=0){
       const file=part.src?embeddedImage(part.src):part;
       if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>24000000) throw Error('请选择 24 MB 以内的 JPG、PNG 或 WebP。');
       const bitmap=await createImageBitmap(file);
-      const canvas=document.createElement('canvas');
-      const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));
-      canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-      canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-      canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
       bitmap.close();
-      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',.91));
-      if(!blob) throw Error('无法转换图片，请更换图片重试。');
+      // Keep the source bytes intact. The site build creates responsive derivatives.
+      const blob=file;
       const marker='[图片'+(++imageNumber)+']';
       pending.set(marker,{blob,url:URL.createObjectURL(blob)});
       output.push('\n\n'+marker+'\n\n');
@@ -1117,7 +1112,7 @@ $('editor').onsubmit = async event => {
       status('正在上传 '+marker+'…');
       const photo=photos.get(marker);
       if(!photo.upload){
-        const path='/img/entries/'+crypto.randomUUID()+(photo.blob.type==='image/webp'?'.webp':'.png');
+        const path='/img/entries/'+crypto.randomUUID()+({'image/jpeg':'.jpg','image/webp':'.webp','image/png':'.png'}[photo.blob.type]);
         const {sha}=await api(repo+'/git/blobs',{encoding:'base64',content:await base64(photo.blob)});
         photo.upload={path,sha};
       }

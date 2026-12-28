@@ -1,3 +1,4 @@
+import readingPhotos from './src/utils/readingPhotos';
 import type {Config, Plugin} from '@docusaurus/types';
 import {writeFile, readFile} from 'node:fs/promises';
 import {load as loadHTML} from 'cheerio';
@@ -105,7 +106,7 @@ const config: Config = {
   presets: [['classic', {
     docs: {
       path: 'content',
-      beforeDefaultRemarkPlugins: [articleHeadings],
+      beforeDefaultRemarkPlugins: [articleHeadings, readingPhotos],
       remarkPlugins: [[remarkWordCount, {labels,ranks}], datedFootnotes],
       routeBasePath: 'collection',
       sidebarPath: false,

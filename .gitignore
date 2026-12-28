@@ -8,3 +8,6 @@ build/
 static/fonts/*.woff
 static/fonts/*.woff2
 static/fonts/huiwen-mincho.css
+
+static/img/reading-previews/
+scripts/reading-images.json

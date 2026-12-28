@@ -90,7 +90,7 @@ hide_table_of_contents: true
 ## 添加照片集
 
 1. 将照片放进 `static/img/` 下独立的文件夹，例如 `static/img/travel-new/`。
-2. 建议先压缩为 WebP 或 JPG，长边约 1600 像素，保留方向与完整画面；确认文件非空且可以打开。
+2. 使用清晰的 WebP、JPG 或 PNG 原图，发布前清除定位等隐私信息。
 3. 在 `content/fragments/` 中新建 `.mdx` 文件，参考 `travel-001.mdx`、`travel-002.mdx` 或 `travel-003.mdx`。
 4. 填写 `museum_hall: fragments`、`category: 游记`、日期及该分类内的编号。
 5. 将照片放进 `travel-photo-grid`，逐张更新图片路径、尺寸、替代文字和序号。末尾单独标注日期。
@@ -147,7 +147,7 @@ npm run dev
 
 字体来源、许可及构建说明见 `static/fonts/README.md` 和 `static/fonts/Huiwen-Mincho-LICENSE.txt`。生成的 WOFF2 字体和 `static/fonts/huiwen-mincho.css` 不提交到仓库，正式构建时生成后随网站发布；常用界面字与馆藏补充字按需加载。
 
-如果使用 `npm start`，请先手动执行一次 `python3 scripts/prepare-font.py`。
+`npm start`、`npm run dev` 和 `npm run build` 均会自动准备字体和文章图片。工作台保留原文件。发布构建时，`scripts/prepare-images.mjs` 为正文引用的 entries、beijing、nanjing、suzhou 和 ppc 目录静态图片生成长边至多 640、1280 像素的 WebP，不放大小图。动画沿用原文件。手工添加照片集目录时请同步更新脚本中的目录列表。查看大图时才加载原文件。
 
 发布前检查：
 

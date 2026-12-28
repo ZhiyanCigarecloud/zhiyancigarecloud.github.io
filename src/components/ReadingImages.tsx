@@ -29,7 +29,7 @@ export default function ReadingImages({children}: {children: React.ReactNode}) {
     event.stopPropagation();
     const images = Array.from(event.currentTarget.querySelectorAll(selector)).filter(el=>el.querySelector('img'));
     origin.current = trigger;
-    setPhoto({src:trigger instanceof HTMLAnchorElement ? trigger.href : image.src, alt:image.alt, number:images.indexOf(trigger)+1, total:images.length});
+    setPhoto({src:trigger instanceof HTMLAnchorElement ? trigger.href : (image.dataset.original || image.src), alt:image.alt, number:images.indexOf(trigger)+1, total:images.length});
     setLarge(false);
     viewer.showModal();
     holder.current!.scrollTo(0,0);
