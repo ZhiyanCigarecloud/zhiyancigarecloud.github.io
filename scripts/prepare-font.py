@@ -1,38 +1,116 @@
-"""Build a same-origin Huiwen Mincho webfont for all current site text."""
+"""Build same-origin, unicode-range Huiwen Mincho webfonts for current site text."""
 from pathlib import Path
 from urllib.request import urlopen
 from fontTools.ttLib import TTFont
 from fontTools import subset
 import hashlib
 import tempfile
+import unicodedata
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = 'https://raw.githubusercontent.com/bosswnx/huiwenmincho-improved/40b9dbb9bfa51bc4979b62d0dcd3bc064c5ea049/%E5%8C%AF%E6%96%87%E6%98%8E%E6%9C%9D%E9%AB%94.ttf'
 SHA256 = '90bb5b835fd5841a46fa8fca4fe1c82aeb4b9c02be15eadc3effc60dad4fef58'
-cache = Path(tempfile.gettempdir()) / ('museum-huiwen-' + SHA256 + '.ttf')
-if not cache.exists() or hashlib.sha256(cache.read_bytes()).hexdigest() != SHA256:
-    with urlopen(SOURCE, timeout=60) as response:
-        data = response.read()
-    if hashlib.sha256(data).hexdigest() != SHA256:
-        raise RuntimeError('Huiwen Mincho source checksum mismatch')
-    cache.write_bytes(data)
-text = ''.join(chr(n) for n in range(32, 127))
-for folder in ['src', 'content']:
-    for path in (ROOT / folder).rglob('*'):
-        if path.suffix in {'.md', '.mdx', '.tsx', '.ts'}:
-            text += path.read_text(encoding='utf-8')
-text += (ROOT / 'src/data/categories.json').read_text(encoding='utf-8')
-font = TTFont(cache, recalcTimestamp=False)
-options = subset.Options()
-options.flavor = 'woff'
-options.name_IDs = ['*']
-options.name_legacy = True
-options.name_languages = ['*']
-subsetter = subset.Subsetter(options=options)
-subsetter.populate(text=text)
-subsetter.subset(font)
-font.flavor = 'woff'
-out = ROOT / 'static/fonts/huiwen-mincho.woff'
-out.parent.mkdir(parents=True, exist_ok=True)
-font.save(out)
-print(f'Huiwen Mincho ready: {out.stat().st_size // 1024} KB')
+OUTPUT = ROOT / 'static/fonts'
+
+
+def unicode_ranges(codepoints):
+    """Compact, non-overlapping CSS unicode ranges."""
+    ranges = []
+    for cp in sorted(codepoints):
+        if ranges and cp == ranges[-1][1] + 1:
+            ranges[-1] = (ranges[-1][0], cp)
+        else:
+            ranges.append((cp, cp))
+    return ','.join(
+        f'U+{lo:X}' if lo == hi else f'U+{lo:X}-{hi:X}'
+        for lo, hi in ranges
+    )
+
+
+def source_font():
+    cache = Path(tempfile.gettempdir()) / ('museum-huiwen-' + SHA256 + '.ttf')
+    if not cache.exists() or hashlib.sha256(cache.read_bytes()).hexdigest() != SHA256:
+        with urlopen(SOURCE, timeout=60) as response:
+            data = response.read()
+        if hashlib.sha256(data).hexdigest() != SHA256:
+            raise RuntimeError('Huiwen Mincho source checksum mismatch')
+        cache.write_bytes(data)
+    return cache
+
+
+def site_characters():
+    # Keep the existing complete article corpus and ASCII. Titles, metadata and
+    # interface strings form the small face needed by landing/archive pages.
+    ui = set(range(32, 127))
+    # Docusaurus renders this localized accessibility link from its theme,
+    # not from our source files. Avoid loading the article face on every page.
+    ui.update(map(ord, "跳到主要内容"))
+    collection = set()
+    for folder in ['src', 'content']:
+        for path in (ROOT / folder).rglob('*'):
+            if path.suffix not in {'.md', '.mdx', '.tsx', '.ts', '.json'}:
+                continue
+            text = path.read_text(encoding='utf-8')
+            if folder == 'src':
+                ui.update(map(ord, text))
+            else:
+                collection.update(map(ord, text))
+                parts = text.split('---', 2)
+                if len(parts) == 3 and not parts[0].strip():
+                    ui.update(map(ord, parts[1]))
+    ui.update(map(ord, (ROOT / 'docusaurus.config.ts').read_text(encoding='utf-8')))
+    # Keep punctuation and combining marks with the interface/Latin glyphs.
+    ui.update(cp for cp in collection if unicodedata.category(chr(cp))[0] in 'PM')
+    return ui, collection
+
+
+def build_font(source, name, codepoints):
+    font = TTFont(source, recalcTimestamp=False)
+    options = subset.Options()
+    options.flavor = 'woff2'
+    options.name_IDs = ['*']
+    options.name_legacy = True
+    options.name_languages = ['*']
+    subsetter = subset.Subsetter(options=options)
+    subsetter.populate(unicodes=codepoints)
+    subsetter.subset(font)
+    font.flavor = 'woff2'
+    out = OUTPUT / f'huiwen-mincho-{name}.woff2'
+    font.save(out)
+    with TTFont(out) as result:
+        if set(result.getBestCmap()) != codepoints:
+            raise RuntimeError(f'Unexpected glyph coverage in {out.name}')
+    print(f'{out.name}: {out.stat().st_size // 1024} KiB ({len(codepoints)} characters)')
+    return out.name
+
+
+def main():
+    source = source_font()
+    with TTFont(source) as font:
+        available = set(font.getBestCmap())
+    ui, collection = site_characters()
+    core = ui & available
+    extra = (collection - ui) & available
+    OUTPUT.mkdir(parents=True, exist_ok=True)
+    css = ['/* Generated by scripts/prepare-font.py; do not edit. */']
+    for name, codepoints in [('ui', core), ('collection', extra)]:
+        if not codepoints:
+            continue
+        filename = build_font(source, name, codepoints)
+        ranges = unicode_ranges(codepoints)
+        # Preserve the family and weight/display behavior of both the museum
+        # and its independent curator desk while sharing the same font files.
+        for family, descriptors in [
+            ('Huiwen Mincho', 'font-style:normal;font-weight:400 700;font-display:swap;'),
+            ('Mincho', ''),
+        ]:
+            css.append(
+                f"@font-face{{font-family:'{family}';"
+                f"src:url('./{filename}') format('woff2');"
+                f"{descriptors}unicode-range:{ranges};}}"
+            )
+    (OUTPUT / 'huiwen-mincho.css').write_text('\n'.join(css) + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    main()

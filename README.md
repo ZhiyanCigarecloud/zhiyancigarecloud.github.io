@@ -139,13 +139,13 @@ hide_table_of_contents: true
 
 ```bash
 npm ci
-python3 -m pip install fonttools==4.61.1
+python3 -m pip install fonttools==4.61.1 brotli==1.2.0
 npm run dev
 ```
 
 `npm run dev` 会先准备汇文明朝体，再启动开发服务。首次准备字体需要联网下载固定版本的源字体，并校验文件；后续可使用本机缓存。字体按 `src/`、`content/` 中的文字生成子集，新文章中的字会在下一次构建时纳入。
 
-字体来源、许可及构建说明见 `static/fonts/README.md` 和 `static/fonts/Huiwen-Mincho-LICENSE.txt`。生成的 `static/fonts/huiwen-mincho.woff` 不提交到仓库，正式构建时生成后随网站发布。
+字体来源、许可及构建说明见 `static/fonts/README.md` 和 `static/fonts/Huiwen-Mincho-LICENSE.txt`。生成的 WOFF2 字体和 `static/fonts/huiwen-mincho.css` 不提交到仓库，正式构建时生成后随网站发布；常用界面字与馆藏补充字按需加载。
 
 如果使用 `npm start`，请先手动执行一次 `python3 scripts/prepare-font.py`。
 
