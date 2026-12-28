@@ -6,3 +6,5 @@ build/
 *.log
 
 static/fonts/*.woff
+static/fonts/*.woff2
+static/fonts/huiwen-mincho.css

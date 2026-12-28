@@ -101,6 +101,7 @@ const config: Config = {
   onBrokenLinks: 'throw',
   i18n: {defaultLocale: 'zh-Hans', locales: ['zh-Hans']},
   plugins: [museumCollections],
+  stylesheets: ['/fonts/huiwen-mincho.css'],
   presets: [['classic', {
     docs: {
       path: 'content',

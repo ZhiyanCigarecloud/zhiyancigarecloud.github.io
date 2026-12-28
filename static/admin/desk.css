@@ -1,4 +1,4 @@
-@font-face{font-family:Mincho;src:url(/fonts/huiwen-mincho.woff)}
+@import url("/fonts/huiwen-mincho.css");
 *{box-sizing:border-box}
 body{margin:auto;width:min(1220px,91%);background:#f4f2e9;color:#292830;font:16px/1.75 Mincho,serif}
 header,.tools,.row,header a{display:flex;align-items:center;justify-content:space-between;gap:12px}
