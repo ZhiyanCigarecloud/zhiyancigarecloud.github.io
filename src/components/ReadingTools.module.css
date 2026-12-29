@@ -1,13 +1,8 @@
 .progress {position:fixed;inset:0 0 auto;height:2px;background:#9878cb;transform:scaleX(0);transform-origin:left;pointer-events:none;z-index:1000}
 .tools {display:flex;justify-content:flex-end;gap:1rem;font-size:14px;color:var(--museum-muted);position:relative}
 .tools summary {cursor:pointer;padding-block:8px}
-.tools nav,.options {position:absolute;top:100%;right:0;z-index:5;max-height:50vh;overflow:auto;background:var(--ifm-background-color);border:1px solid var(--museum-line);padding:12px 16px;width:min(100%,340px);border-radius:10px}
+.tools nav {position:absolute;top:100%;right:0;z-index:5;max-height:50vh;overflow:auto;background:var(--ifm-background-color);border:1px solid var(--museum-line);padding:12px 16px;width:min(100%,340px);border-radius:10px}
 .tools nav a {display:block;padding-block:7px}
-.options {display:flex;gap:6px;align-items:center;flex-wrap:wrap}
-.options button {padding:6px;min-width:32px;color:inherit;background:none;border:1px solid var(--museum-line);border-radius:5px;cursor:pointer}
-.options button:disabled{opacity:.35}
-.sized :global(:is(p:not(.writing-date,.article-word-count,.album-date),li,blockquote,.poem)){font-size:var(--reader-font)!important}
-.spaced :global(:is(p:not(.writing-date,.article-word-count,.album-date),li,blockquote,.poem)){line-height:var(--reader-leading)!important}
 .neighbors{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--museum-line);padding-block:22px}
 .neighbors a{max-width:48%;overflow-wrap:anywhere}
 .neighbors a[rel=next]{text-align:right;margin-left:auto}
