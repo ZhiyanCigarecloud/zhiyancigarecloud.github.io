@@ -1,7 +1,18 @@
 import React,{useEffect,useRef,useState} from 'react';
 import styles from './ReadingTools.module.css';
 
-export default function ReadingTools({archive}:{archive:string}){
+export default function ReadingTools({archive,sharePath}:{archive:string;sharePath?:string}){
+  const [copied,setCopied]=useState(false);
+  useEffect(()=>{
+    if(!copied)return;
+    const timer=setTimeout(()=>setCopied(false),2000);
+    return ()=>clearTimeout(timer);
+  },[copied]);
+  async function copyLink(){
+    const url=new URL(sharePath!,location.origin).href;
+    try{await navigator.clipboard.writeText(url);setCopied(true);}
+    catch{window.prompt('复制永久链接',url);}
+  }
   const bar=useRef<HTMLDivElement>(null);
   const [sections,setSections]=useState<{id:string;text:string;level:number}[]>([]);
   useEffect(()=>{
@@ -27,10 +38,12 @@ export default function ReadingTools({archive}:{archive:string}){
   },[archive]);
   return <>
     <div ref={bar} className={styles.progress} aria-hidden="true"/>
-    {sections.length>1&&<div className={styles.tools}>
+    <div className={styles.tools}>
+      {sharePath&&<button type="button" onClick={copyLink} aria-live="polite">{copied?'已复制':'复制永久链接'}</button>}
+      {sections.length>1&&
       <details><summary>目录</summary><nav aria-label="文章目录">
         {sections.map(h=><a key={h.id} href={'#'+encodeURIComponent(h.id)} style={{paddingLeft:(h.level-2)*14}}>{h.text}</a>)}
-      </nav></details>
-    </div>}
+      </nav></details>}
+    </div>
   </>;
 }

@@ -7,3 +7,4 @@
 .neighbors a{max-width:48%;overflow-wrap:anywhere}
 .neighbors a[rel=next]{text-align:right;margin-left:auto}
 .neighbors small{display:block;color:var(--museum-muted)}
+.tools button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:8px 0}.tools button:hover{text-decoration:underline}

@@ -114,7 +114,7 @@ export function CuratorTips() {
   </aside>;
 }
 
-export type Collection = {readingKey?:string; id: string; title: string; description: string; href: string; hall: string; category: string; specimen: string; date: string};
+export type Collection = {sharePath?:string;readingKey?:string; id: string; title: string; description: string; href: string; hall: string; category: string; specimen: string; date: string};
 export function useCollections() {
   return usePluginData('museum-collections') as Collection[];
 }
