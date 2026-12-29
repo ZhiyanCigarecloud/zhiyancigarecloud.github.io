@@ -1,4 +1,5 @@
-import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=dated-note20261221';
+import {privatePhoto} from './privacy.js';
+import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=privacy-1';
 
 if (window.top !== window.self || !window.isSecureContext) {
   document.body.replaceChildren('请通过 HTTPS 在独立窗口中打开馆长工作台。');
@@ -1041,8 +1042,7 @@ async function insertMedia(parts,replace,missing=0){
       if(!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size>24000000) throw Error('请选择 24 MB 以内的 JPG、PNG 或 WebP。');
       const bitmap=await createImageBitmap(file);
       bitmap.close();
-      // Keep the source bytes intact. The site build creates responsive derivatives.
-      const blob=file;
+      const blob=await privatePhoto(file);
       const marker='[图片'+(++imageNumber)+']';
       pending.set(marker,{blob,url:URL.createObjectURL(blob)});
       output.push('\n\n'+marker+'\n\n');
@@ -1111,10 +1111,11 @@ $('editor').onsubmit = async event => {
       if(photos.get(marker).path) {paths.set(marker,photos.get(marker).path);continue;}
       status('正在上传 '+marker+'…');
       const photo=photos.get(marker);
-      if(!photo.upload){
+      if(!photo.upload?.sanitized){
+        photo.blob=await privatePhoto(photo.blob);
         const path='/img/entries/'+crypto.randomUUID()+({'image/jpeg':'.jpg','image/webp':'.webp','image/png':'.png'}[photo.blob.type]);
         const {sha}=await api(repo+'/git/blobs',{encoding:'base64',content:await base64(photo.blob)});
-        photo.upload={path,sha};
+        photo.upload={path,sha,sanitized:true};
       }
       paths.set(marker,photo.upload.path);
       tree.push({path:'static'+photo.upload.path,mode:'100644',type:'blob',sha:photo.upload.sha});
