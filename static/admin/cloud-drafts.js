@@ -1,3 +1,4 @@
+import {privatePhoto} from './privacy.js';
 export const cloudRepository = 'ZhiyanCigarecloud/museum-private-drafts';
 const root = '/repos/' + cloudRepository;
 const directory = '/contents/drafts-v1';
@@ -84,7 +85,7 @@ export async function uploadDraft(token,id,draft,sha,signal){
   let payload={version:1,id,revision:draft.revision,deleted:draft.deleted===true};
   if(!draft.deleted){
     const images=await Promise.all(draft.images.map(async ([marker,photo])=>[marker,{
-      path:photo.path,type:photo.blob?.type,data:photo.blob?await encodeBlob(photo.blob):undefined,
+      path:photo.path,type:photo.blob?.type,data:photo.blob?await encodeBlob(await privatePhoto(photo.blob)):undefined,
     }]));
     const {title,body,hall,category,date,original,conflict,curatorNote,curatorNoteDate}=draft;
     payload.draft={title,body,hall,category,date,original,conflict,curatorNote,curatorNoteDate,images};

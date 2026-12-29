@@ -1,5 +1,5 @@
 """Render the museum's six-piece, single-play origami entrance animation.
-Authoring tool only: requires Pillow; the exported GIF is committed for hosting.
+Authoring tool only: requires Pillow; the exported GIF is archived with the artwork.
 """
 from pathlib import Path
 from math import cos, sin, radians
@@ -44,7 +44,7 @@ for i in range(32):
     colors.extend(round(PAPER[j]+(PURPLE[j]-PAPER[j])*ratio) for j in range(3))
 palette.putpalette(colors+[0]*(768-len(colors)))
 frames=[frame(n*.05).quantize(palette=palette,dither=Image.Dither.NONE) for n in range(68)]
-out=Path(__file__).resolve().parents[1]/'static/img/entrance-puzzle.gif'
+out=Path(__file__).resolve().parents[1]/'artwork/entrance-puzzle.gif'
 frames[0].save(out,save_all=True,append_images=frames[1:],duration=50,optimize=True,disposal=1)
 with Image.open(out) as gif:
     duration=sum((gif.seek(n) or gif.info['duration']) for n in range(gif.n_frames))

@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "prebuild": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
     "predev": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
-    "prestart": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs"
+    "prestart": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
+    "postbuild": "python3 scripts/check-links.py",
+    "check:links": "python3 scripts/check-links.py --external"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",

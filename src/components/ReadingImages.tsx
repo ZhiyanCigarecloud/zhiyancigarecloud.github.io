@@ -1,9 +1,11 @@
+import useReadingPosition from './useReadingPosition';
 import React, {useEffect, useRef, useState} from 'react';
 import styles from './ReadingImages.module.css';
 
 const selector = '.paper-sheets button, .travel-photo-grid a, .theme-doc-markdown a[href^="/img/"]';
 
 export default function ReadingImages({children}: {children: React.ReactNode}) {
+  useReadingPosition();
   const dialog = useRef<HTMLDialogElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const origin = useRef<HTMLElement | null>(null);

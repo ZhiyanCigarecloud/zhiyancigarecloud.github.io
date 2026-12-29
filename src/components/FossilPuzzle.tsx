@@ -22,10 +22,7 @@ export default function FossilPuzzle({leaving = false}: {leaving?: boolean}) {
   return <div className={`specimen-picture fossil-puzzle${leaving ? ' is-leaving' : ''}`}>
     <svg className="specimen-image" viewBox="0 0 971 1619" role="img" aria-label="旧纸与蓝色拓印中的恐龙化石，入馆时化为拼图散去">
       <defs>
-        <g id={`${id}-photo`}>{Array.from({length:16}, (_,i) => {
-          const c=i%4, r=Math.floor(i/4);
-          return <image key={i} href={`${root}specimen-${String(i+1).padStart(2,'0')}.jpg`} x={xs[c]} y={ys[r]} width={xs[c+1]-xs[c]} height={ys[r+1]-ys[r]} preserveAspectRatio="none" />;
-        })}</g>
+        <image id={`${id}-photo`} href={`${root}fossil.webp`} width="971" height="1619" />
         {Array.from({length:16}, (_,i) => <clipPath key={i} id={`${id}-${i}`}><path d={outline(i%4,Math.floor(i/4))} /></clipPath>)}
       </defs>
       <use href={`#${id}-photo`} className="fossil-whole" />
