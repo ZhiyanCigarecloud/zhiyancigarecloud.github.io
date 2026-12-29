@@ -1,3 +1,4 @@
+import {deploymentState} from './deployment.js';
 import { formatBlock, escapeText, noteFromSource, noteTail, validNoteDate, readNoteDefinitions, validDraftNotes, noteDefinitions, withoutReferences, entryImage, decodeEntities, sourceOffsets } from './entry-format.js';
 import { activeDraftSetting, draftSummary, openDraftDatabase, readStored, rememberDraft, updateDraft } from './draft-store.js';
 import {privatePhoto} from './privacy.js';
@@ -89,7 +90,7 @@ function queueDraft(snapshot){
   return draftQueue;
 }
 
-function saveDraft(){
+function saveDraft(submitted=null){
   dirty=true;
   const title=$('title').value, body=$('body').value;
   const curatorNote=$('curatorNote').value, curatorNoteDate=$('curatorNoteDate').value;
@@ -105,7 +106,7 @@ function saveDraft(){
     .map(([marker,{blob,path,upload}])=>[marker,{blob,path,upload}]);
   queueDraft({
     title,body,curatorNote,curatorNoteDate,hall:value('hall'),category:value('category'),date:$('date').value,
-    images,original:editing&&{record:editing.record,source:editing.source,baseSha:editing.baseSha},
+    submitted,images,original:editing&&{record:editing.record,source:editing.source,baseSha:editing.baseSha},
   });
 }
 
@@ -142,6 +143,10 @@ function openSavedDraft(id,savedDraft){
   }
   dirty=draftSaved=true;
   rememberDraft(id);
+  if(savedDraft.submitted && savedDraft.original?.baseSha===savedDraft.submitted){
+    dirty=false;
+    watchPublication(savedDraft.submitted,savedDraft.title,id,savedDraft.revision);
+  }
   draftMessage(photos.size?'已恢复本机草稿和配图':'已恢复本机草稿');
   render();
 }
@@ -497,7 +502,7 @@ async function authenticate(automatic=false){
     render();
     syncCloud(true);
   }catch(error){
-    token='';
+    token='';checks.clear();$('deployments').replaceChildren();
     if(rememberedLogin && (error.httpStatus===401 || error.name==='OperationError')){
       try {await forgetLogin();} catch {}
     }
@@ -530,7 +535,7 @@ $('exit').onclick=async()=>{
   }
   try {
     await forgetLogin();
-    token='';
+    token='';checks.clear();$('deployments').replaceChildren();
     cloudController?.abort();
     dirty=false;
     location.reload();
@@ -1032,8 +1037,15 @@ $('editor').onsubmit = async event => {
     catalog.entries=[record,...catalog.entries.filter(r=>r.path!==path)];
     recount();
     dirty=false;
-    if(draftRevision || draftPending) await queueDraft(null);
-    status('已提交，等待网站构建。');
+    const submitted=catalog.sha;
+    // A restored pending draft must edit the committed path, not create a duplicate.
+    editing={...readEntry(record,content),baseSha:submitted};
+    for(const [marker,path] of paths)photos.get(marker).path=path;
+    saveDraft(submitted);
+    await draftQueue;
+    dirty=false;
+    watchPublication(submitted,item.title,activeDraftId,draftSaved?draftRevision:null);
+    status('已提交。');
     for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['文章地址','/collection/'+slug+'/']]) {
       const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
       $('status').append('　',a);
@@ -1220,6 +1232,114 @@ function showEditing(r,draft,baseSha){
     $('body').value='专用排版 · 请点击「查看原文」查看完整内容。';
   }
 }
+const checks=new Map();
+let versionRequest=0;
+async function watchPublication(sha,title,id,revision){
+  if(checks.has(sha)||!token)return;
+  const row=document.createElement('p'),state=document.createElement('span');
+  const link=document.createElement('a');
+  link.href='https://github.com/'+repo.slice(7)+'/actions/workflows/deploy.yml';
+  link.target='_blank';link.rel='noopener';link.textContent='部署记录';
+  row.append(state,'　',link);
+  $('deployments').prepend(row);
+  checks.set(sha,row);
+  const session=token;
+  let attempt=0;
+  async function poll(){
+    if(!token||session!==token||!row.isConnected)return;
+    const live=await deployedCatalog().catch(()=>null);
+    const result=await deploymentState(sha,live?.sha,compare,
+      hash=>fetch('https://api.github.com'+repo+'/actions/workflows/deploy.yml/runs?head_sha='+hash+'&event=push&per_page=1',{credentials:'omit',cache:'no-store'}).then(r=>r.json()));
+    if(session!==token || !row.isConnected)return;
+    if(result==='live'){
+      state.textContent='《'+title+'》已上线';
+      // Only delete the exact IndexedDB revision submitted. Never delete a subsequent edit.
+      if(id && revision && draftDatabase){
+        try{
+          if(id===activeDraftId){
+            if(draftRevision===revision&&!draftPending&&draftSaved){
+              await queueDraft(null);
+              if(activeDraftId===null)dirty=false;
+            }
+          }else{
+            await updateDraft(draftDatabase,id,null,revision);
+            scheduleCloud();
+          }
+        }catch{/* Another editor has advanced this revision. Keep it. */}
+      }
+      return;
+    }
+    if(result==='failed'||++attempt>=24){
+      state.textContent='《'+title+'》'+(result==='failed'?'部署失败':'暂未确认上线');
+      const button=document.createElement('button');
+      button.textContent='重新检查';
+      button.onclick=()=>{button.remove();attempt=0;poll();};
+      row.append(' ',button);
+      return;
+    }
+    state.textContent='《'+title+'》正在部署';
+    setTimeout(poll,15000);
+  }
+  await poll();
+}
+async function versions(record){
+  if(busy)return;
+  validPath(record);
+  const request=++versionRequest;
+  const panel=$('versions'),select=$('versionList'),preview=$('versionSource'),restore=$('restoreVersion');
+  const base=catalog.sha;
+  const message=$('versionState');
+  $('versionTitle').textContent=record.title;
+  select.replaceChildren();preview.textContent='';restore.disabled=true;
+  message.textContent='正在读取版本…';
+  panel.showModal();
+  let page=1;
+  const more=$('moreVersions');
+  async function loadPage(){
+    more.disabled=true;
+    try{
+      const rows=await api(repo+'/commits?sha='+base+'&path='+encodeURIComponent(record.path)+'&per_page=30&page='+page);
+      if(request!==versionRequest||!panel.open)return;
+      for(const item of rows){
+        const date=new Date(item.commit.author.date).toLocaleString('zh-CN');
+        select.add(new Option(date+' · '+item.sha.slice(0,7),item.sha));
+      }
+      page++;
+      more.hidden=rows.length<30;
+      if(page===2)await select.onchange();
+    }catch(e){message.textContent=e.message;}
+    finally{more.disabled=false;}
+  }
+  more.onclick=loadPage;
+  select.onchange=async()=>{
+    const sha=select.value;
+    restore.disabled=true;preview.textContent='';message.textContent='正在读取原稿…';
+    try{
+      const source=await originalSource(record.path,sha);
+      if(request!==versionRequest||sha!==select.value||!panel.open)return;
+      preview.textContent=source;
+      message.textContent=select.selectedIndex===0?'当前版本':'';
+      restore.disabled=select.selectedIndex===0;
+      restore.onclick=async()=>{
+        if(busy||sha!==select.value||!confirm('将《'+record.title+'》恢复到选中的版本？会新建提交，保留现有历史。'))return;
+        busy=restore.disabled=select.disabled=more.disabled=true;
+        try{
+          if(!await preserveDraft())throw Error('请先保存当前草稿。');
+          const head=await currentHead();
+          if(head.sha!==base)throw Error('馆藏已经更新，请刷新后重试。');
+          const next=await commitFiles(head,[{path:record.path,type:'blob',mode:'100644',content:source}],'恢复馆藏版本 '+sha.slice(0,7));
+          panel.close();$('library').close();
+          status('版本已提交。上线后请刷新目录。');
+          watchPublication(next,record.title);
+        }catch(e){message.textContent=e.message;}
+        finally{busy=restore.disabled=select.disabled=more.disabled=false;}
+      };
+    }catch(e){message.textContent=e.message;}
+  };
+  panel.oncancel=e=>{if(busy)e.preventDefault();};
+  $('closeVersions').onclick=()=>{if(!busy)panel.close();};
+  await loadPage();
+}
 function filterOptions() {
   const hall=value('filterHall');
   const list=(hall?[hall]:Object.keys(halls)).flatMap(h=>catalog.categories[h].map(c=>displayName(h,c)));
@@ -1237,7 +1357,7 @@ function showRecords() {
     meta.textContent=[halls[r.hall],displayName(r.hall,r.category),r.number,r.date].filter(Boolean).join(' · ');
     a.href=linkTo(r);a.target='_blank';a.rel='noopener';a.textContent=r.title;
     info.append(a,meta);row.append(info);
-    for(const [name,action] of [['编辑',loadEntry],['删除',askRemove]]) {
+    for(const [name,action] of [['编辑',loadEntry],['历史',versions],['删除',askRemove]]) {
       const button=document.createElement('button');
       button.textContent=name;button.setAttribute('aria-label',name+'《'+r.title+'》');
       if(name==='删除')button.className='danger';

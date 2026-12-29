@@ -6,8 +6,8 @@
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; connect-src 'self' https://api.github.com; img-src 'self' blob:; base-uri 'none'; form-action 'none'">
 <title>馆长工作台 · 纸烟的博物馆奇妙夜</title>
-<link rel="stylesheet" href="desk.css?v=inline-note20261221">
-<script type="module" src="desk.js?v=maintenance-1"></script>
+<link rel="stylesheet" href="desk.css?v=publication-2">
+<script type="module" src="desk.js?v=publication-2"></script>
 <header><a href="/"><img src="/img/brand-origami-rex.png" alt="">纸烟的博物馆奇妙夜</a><button id="exit" hidden>退出登录</button></header>
 <main>
 <section id="gate">
@@ -27,8 +27,9 @@
 </details></section>
 <p id="status" role="status"></p>
 <section id="desk" hidden>
+<div id="deployments" role="status"></div>
 <nav class="work-nav" aria-label="馆藏管理">
-<button id="manage">管理馆藏</button><button id="manageCategories">管理分类</button><button id="showDrafts" type="button">草稿列表</button><button id="newEntry">＋ 新增馆藏</button>
+<a href="https://github.com/ZhiyanCigarecloud/zhiyancigarecloud.github.io/archive/refs/heads/main.zip">下载网站备份</a><button id="manage">管理馆藏</button><button id="manageCategories">管理分类</button><button id="showDrafts" type="button">草稿列表</button><button id="newEntry">＋ 新增馆藏</button>
 <a id="original" hidden target="_blank" rel="noopener">查看原文 ↗</a>
 </nav>
 <div class="spread">
@@ -66,6 +67,14 @@
 </details>
 <p id="draftListStatus" role="status"></p>
 <div id="draftRows"></div>
+</dialog>
+<dialog id="versions" aria-labelledby="versionTitle">
+<div class="tools"><h2 id="versionTitle"></h2><button id="closeVersions">关闭 ×</button></div>
+<select id="versionList" aria-label="版本时间"></select>
+<button id="moreVersions">更早版本</button>
+<p id="versionState" role="status"></p>
+<pre id="versionSource"></pre>
+<button id="restoreVersion">恢复这个版本</button>
 </dialog>
 <dialog id="library" aria-labelledby="libraryHeading">
 <div class="tools"><h2 id="libraryHeading">管理馆藏</h2><button id="closeLibrary">关闭 ×</button></div>

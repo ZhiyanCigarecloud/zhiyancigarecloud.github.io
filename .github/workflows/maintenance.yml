@@ -52,3 +52,24 @@ jobs:
       - name: Audit locked dependencies
         if: always()
         run: npm audit --audit-level=high
+
+  backup:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Archive published content and original images
+        run: |
+          git archive --format=zip --output=museum.zip HEAD content static/img src/data
+          unzip -tq museum.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: museum-${{ github.run_number }}
+          path: museum.zip
+          retention-days: 90
+          if-no-files-found: error
+          compression-level: 0
