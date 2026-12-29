@@ -109,9 +109,13 @@ const config: Config = {
           .replace(/^\[\^note-\d+\]:.*$/gm,'').replace(/\[\^note-\d+\]/g,'')
           .replace(/^#{1,6}\s+|\*\*|\x60/gm,''), {}, false);
         fragment('[classname~="writing-date"],[classname~="album-date"],.writing-date,.album-date,script,style,svg,button').remove();
+        fragment('figcaption').filter((_, node) =>
+          /^\s*\d+\s*\/\s*\d+\s*$/.test(fragment(node).text())).remove();
+        const subjects = fragment('[classname~="travel-photo-grid"] img,.travel-photo-grid img').slice(0, 3)
+          .map((_, node) => fragment(node).attr('alt') || '').get().filter(Boolean);
         const text = fragment.root().text().replace(/\s+/g,' ').trim();
         const chars = Array.from(text);
-        const fallback = [fields.title, fields.category, images.length && images.length+' 张图片'].filter(Boolean).join(' · ');
+        const fallback = [fields.title, fields.category, images.length && images.length+' 张图片', subjects.join('、')].filter(Boolean).join(' · ');
         fields.description = chars.length > 135 ? chars.slice(0,134).join('')+'…' : text || fallback;
       }
       return result;
