@@ -1,10 +1,53 @@
 .progress {position:fixed;inset:0 0 auto;height:2px;background:#9878cb;transform:scaleX(0);transform-origin:left;pointer-events:none;z-index:1000}
 .tools {display:flex;justify-content:flex-end;gap:1rem;font-size:14px;color:var(--museum-muted);position:relative}
-.tools summary {cursor:pointer;padding-block:8px}
-.tools nav {position:absolute;top:100%;right:0;z-index:5;max-height:50vh;overflow:auto;background:var(--ifm-background-color);border:1px solid var(--museum-line);padding:12px 16px;width:min(100%,340px);border-radius:10px}
-.tools nav a {display:block;padding-block:7px}
 .neighbors{display:flex;justify-content:space-between;gap:16px;border-top:1px solid var(--museum-line);padding-block:22px}
 .neighbors a{max-width:48%;overflow-wrap:anywhere}
 .neighbors a[rel=next]{text-align:right;margin-left:auto}
 .neighbors small{display:block;color:var(--museum-muted)}
 .tools button{background:none;border:0;color:inherit;font:inherit;cursor:pointer;padding:8px 0}.tools button:hover{text-decoration:underline}
+
+.toc {
+  position:fixed;
+  z-index:15;
+  top:clamp(90px,20vh,210px);
+  left:calc(50% + 408px);
+  width:min(250px,calc(50% - 434px));
+  font-size:17px;
+  line-height:1.5;
+}
+.toc button {display:none}
+.sheet strong {display:block;font-size:19px;letter-spacing:.12em;margin:0 0 12px 15px}
+.sheet nav {
+  position:relative;
+  max-height:60vh;
+  overflow:auto;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+  border-left:1px solid var(--museum-line);
+}
+.sheet nav a {
+  display:block;
+  padding:10px 8px;
+  border-left:3px solid transparent;
+  color:var(--museum-muted);
+  overflow-wrap:anywhere;
+  text-decoration:none;
+}
+.sheet nav a:hover,.sheet nav a[aria-current] {
+  color:var(--museum-mineral);
+  background:rgba(111,90,168,.08);
+}
+.sheet nav a[aria-current] {border-color:currentColor;font-weight:600}
+@media(max-width:1179px){
+  .toc {inset:auto 12px max(86px,env(safe-area-inset-bottom)) auto;width:auto}
+  .toc button,.sheet {
+    background:var(--ifm-background-color);
+    border:1px solid var(--museum-line);
+    box-shadow:0 4px 18px #342e4620;
+    border-radius:14px;
+  }
+  .toc button {display:block;padding:10px 14px;min-height:46px;font:inherit;color:var(--museum-mineral);cursor:pointer}
+  .sheet {position:absolute;bottom:calc(100% + 10px);right:0;padding:14px;width:min(310px,90vw)}
+  .sheet[data-open=false] {display:none}
+  .sheet nav {max-height:min(55dvh,calc(100dvh - 232px))}
+}
