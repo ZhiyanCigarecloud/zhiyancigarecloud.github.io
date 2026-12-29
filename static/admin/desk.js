@@ -1,3 +1,5 @@
+import { formatBlock, escapeText, noteFromSource, noteTail, validNoteDate, readNoteDefinitions, validDraftNotes, noteDefinitions, withoutReferences, entryImage, decodeEntities, sourceOffsets } from './entry-format.js';
+import { activeDraftSetting, draftSummary, openDraftDatabase, readStored, rememberDraft, updateDraft } from './draft-store.js';
 import {privatePhoto} from './privacy.js';
 import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=privacy-1';
 
@@ -48,86 +50,9 @@ function useCatalog(latest, preferred) {
 async function sync() {
   useCatalog(await deployedCatalog(),value('category') || '诗歌');
 }
-const activeDraftSetting='museum.activeDraft';
 let draftDatabase, activeDraftId=null, draftRevision=null, draftSaved=false, draftPending=0;
 let draftQueue=Promise.resolve();
 let draftChange=0;
-
-function draftSummary(id, snapshot, revision){
-  return {
-    id,revision,title:snapshot.title.trim(),hall:snapshot.hall,category:snapshot.category,
-    imageCount:snapshot.images.length,updatedAt:Date.now(),isEdit:!!snapshot.original,conflict:!!snapshot.conflict,
-  };
-}
-
-function openDraftDatabase(){
-  return new Promise((resolve,reject)=>{
-    const request=indexedDB.open('museum.drafts',3);
-    request.onupgradeneeded=event=>{
-      const db=request.result;
-      if(!db.objectStoreNames.contains('drafts')) db.createObjectStore('drafts');
-      const index=db.objectStoreNames.contains('draftIndex')?
-        request.transaction.objectStore('draftIndex'):db.createObjectStore('draftIndex',{keyPath:'id'});
-      if(!db.objectStoreNames.contains('login')) db.createObjectStore('login');
-      db.createObjectStore('draftCloud',{keyPath:'id'});
-      if(event.oldVersion===1){
-        const old=request.transaction.objectStore('drafts').get('current');
-        old.onsuccess=()=>{
-          if(old.result) index.put(draftSummary('current',old.result,old.result.revision));
-        };
-      }
-    };
-    request.onsuccess=()=>resolve(request.result);
-    request.onerror=()=>reject(request.error);
-    request.onblocked=()=>reject(Error('请关闭旧版工作台标签页，释放本机草稿库。'));
-  });
-}
-
-function readStored(db, name, key){
-  return new Promise((resolve,reject)=>{
-    const store=db.transaction(name).objectStore(name);
-    const request=key===undefined?store.getAll():store.get(key);
-    request.onsuccess=()=>resolve(request.result);
-    request.onerror=()=>reject(request.error);
-  });
-}
-
-function rememberDraft(id){
-  try {
-    if(id) localStorage.setItem(activeDraftSetting,id);
-    else localStorage.removeItem(activeDraftSetting);
-  } catch {}
-}
-
-function updateDraft(id,snapshot,expectedRevision){
-  const revision=crypto.randomUUID();
-  return new Promise((resolve,reject)=>{
-    const transaction=draftDatabase.transaction(['drafts','draftIndex','draftCloud'],'readwrite');
-    const store=transaction.objectStore('drafts');
-    const index=transaction.objectStore('draftIndex');
-    const previous=store.get(id);
-    let conflict=false;
-    previous.onsuccess=()=>{
-      if((previous.result?.revision ?? null)!==expectedRevision){
-        conflict=true;
-        transaction.abort();
-      }else if(snapshot){
-        store.put({...snapshot,revision},id);
-        index.put(draftSummary(id,snapshot,revision));
-      }else{
-        const cloud=transaction.objectStore('draftCloud');
-        const cached=cloud.get(id);
-        cached.onsuccess=()=>cloud.put({...cached.result,id,deleteRevision:revision,deletedLocalRevision:previous.result?.revision});
-        store.delete(id);
-        index.delete(id);
-      }
-    };
-    transaction.oncomplete=()=>resolve(snapshot?revision:null);
-    transaction.onabort=()=>reject(conflict?
-      Error('这篇草稿已在另一个标签页修改或删除。此页内容仍在。'):
-      Error('本机草稿保存失败，请检查浏览器的存储权限或可用空间。'));
-  });
-}
 
 function draftMessage(message){
   if($('draftStatus').textContent!==message) $('draftStatus').textContent=message;
@@ -144,7 +69,7 @@ function queueDraft(snapshot){
   draftQueue=draftQueue.then(async()=>{
     try {
       if(!draftDatabase) throw Error('无法使用本机草稿存储，当前稿件仍在此页。');
-      draftRevision=await updateDraft(id,snapshot,draftRevision);
+      draftRevision=await updateDraft(draftDatabase,id,snapshot,draftRevision);
       scheduleCloud();
       if(snapshot) rememberDraft(id);
       else {
@@ -302,7 +227,7 @@ async function removeLocalDraft(row){
   busy=true;
   try {
     await draftQueue;
-    await updateDraft(row.id,null,row.id===activeDraftId?draftRevision:row.revision);
+    await updateDraft(draftDatabase,row.id,null,row.id===activeDraftId?draftRevision:row.revision);
     scheduleCloud();
     if(row.id===activeDraftId) blankEditor();
     await renderDraftList();
@@ -864,45 +789,6 @@ function entry() {
   return {title:value('title'),hall,category,date,number,label,displayLabel,written,blocks,notes};
 }
 // Only allow the formatting we preview. Keep JSX, imports and expressions inert.
-function formatBlock(text,preview,notes){
-  const fragment=document.createDocumentFragment();
-  let group,previous;
-  const lines=text.split('\n').map(line=>{
-    line=line.replace(/^(#{1,6})(?=[^\s#])/u,'$1 ');
-    const [,prefix='',body]=line.match(/^(#{1,6}\s+|>\s?|[-+*]\s+|\d{1,9}\.\s+)?(.*)$/);
-    const type=prefix.startsWith('#')?'h'+prefix.trim().length:prefix.startsWith('>')?'blockquote':
-      !prefix?'p':/^\d/.test(prefix)?'ol':'ul';
-    const list=type==='ol'||type==='ul';
-    if(type!==previous||type.startsWith('h')){
-      group=document.createElement(type);
-      fragment.append(group);
-      if(type==='ol') group.start=parseInt(prefix,10);
-    }else if(!list)group.append(document.createElement('br'));
-    previous=type;
-    const target=list?group.appendChild(document.createElement('li')):group;
-    const formatted=body.split(/(\*\*[^*\n]+\*\*)/).map((s,i)=>{
-      const bold=i%2===1;
-      const raw=bold?s.slice(2,-2):s;
-      const container=bold?target.appendChild(document.createElement('strong')):target;
-      const value=raw.split(/(\[\^note-\d+\])/).map(part=>{
-        const note=notes.get(part.slice(2,-1));
-        if(part.startsWith('[^') && note){
-          if(preview) container.append(previewFootnote(note));
-          return part;
-        }
-        if(preview) container.append(part);
-        return escapeText(part);
-      }).join('');
-      return bold?'**'+value+'**':value;
-    }).join('');
-    return {type,line:prefix+formatted};
-  });
-  if(preview) return fragment;
-  return lines.map(({type,line},i)=>{
-    const last=lines[i-1]?.type;
-    return (!i?'':last!==type?'\n\n':type==='p'||type==='blockquote'?'  \n':'\n')+line;
-  }).join('');
-}
 function render() {
   if (!catalog) return;
   const {title,displayLabel,written,blocks,notes}=entry();
@@ -1066,9 +952,6 @@ async function insertMedia(parts,replace,missing=0){
 }
 
 // Treat the editor as plain text, including MDX syntax and import statements.
-function escapeText(s) {
-  return s.replace(/^[a-zA-Z]|[!-/:-@\x5b-\x60{-~]/g, c=>'&#'+c.charCodeAt(0)+';');
-}
 function markdown(item,slug,paths) {
   const {title,hall,category,number,date,label,written,blocks,notes}=item;
   const data={title,slug:'/'+slug,museum_hall:hall,category,specimen:number,date,hide_table_of_contents:true};
@@ -1218,128 +1101,6 @@ async function newEntry(){
   }finally{busy=false;}
 }
 $('newEntry').onclick=newEntry;
-
-function formatNoteDate(date){
-  const [year,month,day]=date.split('-').map(Number);
-  return year+' 年 '+month+' 月 '+day+' 日';
-}
-
-function noteFromSource(source){
-  const end=source.indexOf('\n---\n',4);
-  if(end<0) return {noteEditable:false};
-  const header=source.slice(0,end);
-  const notes=[...header.matchAll(/^curator_note:[ \t]*(.*)$/gm)];
-  const dates=[...header.matchAll(/^curator_note_date:[ \t]*(.*)$/gm)];
-  if(!notes.length && !dates.length) return {noteEditable:true,note:'',noteDate:''};
-  if(notes.length!==1 || dates.length!==1) return {noteEditable:false};
-  try {
-    const note=JSON.parse(notes[0][1]);
-    const noteDate=JSON.parse(dates[0][1]);
-    if(typeof note==='string' && typeof noteDate==='string' && /^\d{4}-\d{2}-\d{2}$/.test(noteDate)){
-      return {noteEditable:true,note,noteDate};
-    }
-  }catch {}
-  return {noteEditable:false};
-}
-
-const noteReference=/\[\^(note-\d+)\]/g;
-const noteDefinition=/^\[\^(note-\d+)\]:[ \t]+(\d{4}-\d{2}-\d{2})[ \t]+(.+)$/gm;
-const noteTail=/(?:\n{2,}\[\^note-\d+\]:[ \t]+\d{4}-\d{2}-\d{2}[ \t]+[^\n]+)+\n*$/;
-
-function validNoteDate(date){
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-  const parsed=new Date(date+'T00:00:00Z');
-  return !Number.isNaN(parsed.getTime())&&parsed.toISOString().slice(0,10)===date;
-}
-
-function readNoteDefinitions(body){
-  const notes=new Map();
-  const main=body.replace(noteDefinition,(_,id,date,text)=>{
-    notes.set(id,{id,date,text:text.trim(),number:0});
-    return '';
-  }).trim();
-  let number=0;
-  for(const match of main.matchAll(noteReference)){
-    const note=notes.get(match[1]);
-    if(note&&!note.number) note.number=++number;
-  }
-  return {main,notes};
-}
-
-function validDraftNotes(body,notes){
-  const {main}=readNoteDefinitions(body);
-  const definitionCount=[...body.matchAll(/^\[\^note-\d+\]:/gm)].length;
-  return definitionCount===notes.size && [...notes.values()].every(note=>note.number && validNoteDate(note.date)) &&
-    [...main.matchAll(noteReference)].every(match=>notes.has(match[1]));
-}
-
-function noteDefinitions(notes){
-  const definitions=[...notes.values()].filter(note=>note.number)
-    .map(note=>'[^'+note.id+']: '+note.date+' '+escapeText(note.text));
-  return definitions.length?'\n\n'+definitions.join('\n\n'):'';
-}
-
-function previewFootnote(note){
-  const group=document.createElement('span'),trigger=document.createElement('button'),text=document.createElement('span');
-  trigger.type='button';
-  trigger.className='footnote-preview';
-  trigger.textContent=String(note.number);
-  trigger.setAttribute('aria-label','补记 '+note.number+'，'+formatNoteDate(note.date));
-  trigger.setAttribute('aria-expanded','false');
-  text.className='footnote-preview-text';
-  text.hidden=true;
-  text.textContent=formatNoteDate(note.date)+'补记　'+note.text;
-  trigger.onclick=()=>{
-    text.hidden=!text.hidden;
-    trigger.setAttribute('aria-expanded',String(!text.hidden));
-  };
-  group.append(trigger,text);
-  return group;
-}
-
-function withoutReferences(body,notes){
-  let plain='',cursor=0;
-  const references=[];
-  for(const match of body.matchAll(noteReference)){
-    if(!notes.has(match[1])) continue;
-    plain+=body.slice(cursor,match.index);
-    references.push({offset:plain.length,marker:match[0]});
-    cursor=match.index+match[0].length;
-  }
-  return {plain:plain+body.slice(cursor),references};
-}
-
-const entryImage=/!\[[^\n]*?\]\((\/img\/entries\/[\w.-]+)\)/g;
-const entityPattern=/&#(\d{1,7});/g;
-function decodeEntities(text){
-  return text.replace(entityPattern,(entity,code)=>+code<=0x10ffff?String.fromCodePoint(+code):entity);
-}
-
-// Match the editor's plain-text view to source offsets without rewriting the
-// author's spacing, Markdown or image links when only a note is changed.
-function sourceOffsets(raw){
-  const tokens=/!\[[^\n]*?\]\((\/img\/entries\/[\w.-]+)\)|^<hr[ \t]*\/>$| +(?=\n)|&#\d{1,7};/gm;
-  let text='',cursor=0,image=0;
-  const offsets=[0];
-  function literal(end){
-    while(cursor<end){
-      text+=raw[cursor++];
-      offsets.push(cursor);
-    }
-  }
-  for(const token of raw.matchAll(tokens)){
-    literal(token.index);
-    cursor=token.index+token[0].length;
-    if(token[0].startsWith(' ')) continue;
-    const visible=token[1]?'[图片'+(++image)+']':token[0].startsWith('<hr')?'[分隔线]':decodeEntities(token[0]);
-    text+=visible;
-    for(let i=0;i<visible.length;i++) offsets.push(cursor);
-  }
-  literal(raw.length);
-  const leading=text.length-text.trimStart().length;
-  const plain=text.trim();
-  return {plain,offsets:offsets.slice(leading,leading+plain.length+1)};
-}
 
 function serializeNotesOnly(item,source){
   if(!editing.sourceBody || editing.date!==item.date || editing.hall!==item.hall || editing.category!==item.category) return;

@@ -1,3 +1,4 @@
+import Head from '@docusaurus/Head';
 import {categoryLabel} from '../utils/categories';
 import React, {useEffect, useRef, useState} from 'react';
 import Link from '@docusaurus/Link';
@@ -167,5 +168,5 @@ export function HallPage({hallId}: {hallId: HallId}) {
 export function LegacyRedirect({to}: {to: string}) {
   const history = useHistory();
   useEffect(() => {history.replace(to);}, [history, to]);
-  return <Layout title="继续漫游"><main className="reading-wrap"><Link to={to}>继续漫游 →</Link></main></Layout>;
+  return <Layout title="继续漫游"><Head><meta name="robots" content="noindex,follow" /></Head><main className="reading-wrap"><Link to={to}>继续漫游 →</Link></main></Layout>;
 }

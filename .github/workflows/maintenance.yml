@@ -1,0 +1,54 @@
+name: Museum maintenance
+on:
+  schedule:
+    - cron: '25 1 * * 1'
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sizes:
+    if: github.event_name == 'pull_request' || github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check changed assets
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/check-sizes.py "$BASE"
+
+  weekly:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install fonttools==4.61.1 brotli==1.2.0
+      - run: npm ci
+      - run: npm run typecheck
+      - run: node --experimental-strip-types --test tests/*.test.mjs
+      - run: npm run build
+      - run: npm run check:links
+      - name: List available dependency updates
+        if: always()
+        run: npm outdated || test "$?" -eq 1
+      - name: Audit locked dependencies
+        if: always()
+        run: npm audit --audit-level=high
