@@ -1,4 +1,5 @@
-import {deploymentState} from './deployment.js';
+import {articleRecord,numberWarning,recount} from './numbering.js';
+import {deploymentState} from './deployment.js?v=source-2';
 import { formatBlock, escapeText, noteFromSource, noteTail, validNoteDate, readNoteDefinitions, validDraftNotes, noteDefinitions, withoutReferences, entryImage, decodeEntities, sourceOffsets } from './entry-format.js';
 import { activeDraftSetting, draftSummary, openDraftDatabase, readStored, rememberDraft, updateDraft } from './draft-store.js';
 import {privatePhoto} from './privacy.js';
@@ -45,7 +46,7 @@ async function deployedCatalog() {
 }
 function useCatalog(latest, preferred) {
   catalog = latest;
-  recount();
+  recount(catalog);
   categories(preferred);
 }
 async function sync() {
@@ -145,7 +146,7 @@ function openSavedDraft(id,savedDraft){
   rememberDraft(id);
   if(savedDraft.submitted && savedDraft.original?.baseSha===savedDraft.submitted){
     dirty=false;
-    watchPublication(savedDraft.submitted,savedDraft.title,id,savedDraft.revision);
+    watchPublication(savedDraft.submitted,savedDraft.title,id,savedDraft.revision,savedDraft.original.record.path,savedDraft.original.source);
   }
   draftMessage(photos.size?'已恢复本机草稿和配图':'已恢复本机草稿');
   render();
@@ -986,7 +987,7 @@ $('editor').onsubmit = async event => {
   if(!editing?.special && !validDraftNotes(value('body'),item.notes)) return status('请核对脚注标记、对应定义和补记日期。');
   if(value('body').includes('[图片未复制]')) return status('还有未复制的图片，请补上图片或删除提示后发布。');
   if(item.blocks.some(b=>/^\[图片\d+\]$/.test(b) && !photos.has(b))) return status('存在失效的图片标记，请重新插入。');
-  if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？原网址不变。' : '将《'+item.title+'》公开发布到'+item.displayLabel+'？文章与配图将进入公开仓库。')) return;
+  if(!confirm(editing ? '将修改保存到《'+editing.title+'》并更新网站？' : '将《'+item.title+'》公开发布到'+item.displayLabel+'？文章与配图将进入公开仓库。')) return;
   $('fields').disabled=$('exit').disabled=busy=true;
   try {
     status('正在核对馆藏编号…');
@@ -1012,7 +1013,7 @@ $('editor').onsubmit = async event => {
     if(dirty && tree.length) saveDraft();
     status('正在提交馆藏…');
     const path=editing?.path || 'content/'+item.hall+'/'+slug+'.md';
-    let content;
+    let content,record;
     for(let attempt=0;attempt<3;attempt++){
       if(attempt){
         head=await publicationHead(item.hall,item.category);
@@ -1020,6 +1021,9 @@ $('editor').onsubmit = async event => {
         item=entry();
       }
       content=serialize(item,slug,paths);
+      record=articleRecord(path,item.title,content);
+      const warning=numberWarning(catalog,path,record);
+      if(warning&&!confirm(warning)){$('fields').disabled=false;return status('已取消提交。');}
       try {
         catalog.sha=await commitFiles(head,[...tree,{path,type:'blob',mode:'100644',content}],
           (editing?'更新':'收录')+'《'+item.title+'》',true);
@@ -1032,11 +1036,8 @@ $('editor').onsubmit = async event => {
       const photo=photos.get(marker);
       if(photo.blob) recentImages.set(path,photo.blob);
     }
-    const record=editing?.special ? {...editing.record,title:item.title} : {
-      path,slug,sourceSlug:slug,sourceNumber:item.number,title:item.title,category:item.category,hall:item.hall,number:item.number,date:item.date
-    };
     catalog.entries=[record,...catalog.entries.filter(r=>r.path!==path)];
-    recount();
+    recount(catalog);
     dirty=false;
     const submitted=catalog.sha;
     // A restored pending draft must edit the committed path, not create a duplicate.
@@ -1045,7 +1046,7 @@ $('editor').onsubmit = async event => {
     saveDraft(submitted);
     await draftQueue;
     dirty=false;
-    watchPublication(submitted,item.title,activeDraftId,draftSaved?draftRevision:null);
+    watchPublication(submitted,item.title,activeDraftId,draftSaved?draftRevision:null,path,content);
     status('已提交。');
     for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['文章地址',linkTo(record)]]) {
       const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
@@ -1062,17 +1063,6 @@ $('editor').onsubmit = async event => {
 
 // The catalog is a snapshot of the deployed commit. Advance it only after a
 // successful fast-forward, so the next edit need not wait for Pages.
-function recount() {
-  catalog.numbers={};
-  for(const r of [...catalog.entries].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.sourceNumber||a.number)-Number(b.sourceNumber||b.number)||(a.sourceSlug||a.slug).localeCompare(b.sourceSlug||b.slug))) {
-    const key=r.hall+'/'+r.category;
-    catalog.numbers[key]=(catalog.numbers[key]||0)+1;
-    r.number=String(catalog.numbers[key]).padStart(3,'0');
-    const index=catalog.categories[r.hall]?.indexOf(r.category)??-1;
-    const code=catalog.categoryCodes?.[key] || (index>=0?'group'+(index+1):'general');
-    if(catalog.categoryCodes)r.slug=r.hall+'-'+code+'-'+r.number;
-  }
-}
 function linkTo(r) {return '/collection/'+encodeURIComponent(r.slug)+'/';}
 function clearEditor() {
   activeDraftId=draftRevision=null;
@@ -1238,7 +1228,7 @@ function showEditing(r,draft,baseSha){
 }
 const checks=new Map();
 let versionRequest=0;
-async function watchPublication(sha,title,id,revision){
+async function watchPublication(sha,title,id,revision,path,source){
   if(checks.has(sha)||!token)return;
   const row=document.createElement('p'),state=document.createElement('span');
   const link=document.createElement('a');
@@ -1252,8 +1242,8 @@ async function watchPublication(sha,title,id,revision){
   async function poll(){
     if(!token||session!==token||!row.isConnected)return;
     const live=await deployedCatalog().catch(()=>null);
-    const result=await deploymentState(sha,live?.sha,compare,
-      hash=>fetch('https://api.github.com'+repo+'/actions/workflows/deploy.yml/runs?head_sha='+hash+'&event=push&per_page=1',{credentials:'omit',cache:'no-store'}).then(r=>r.json()));
+    const result=await deploymentState(sha,live,compare,
+      hash=>fetch('https://api.github.com'+repo+'/actions/workflows/deploy.yml/runs?head_sha='+hash+'&event=push&per_page=1',{credentials:'omit',cache:'no-store'}).then(r=>r.json()),path,source,originalSource);
     if(session!==token || !row.isConnected)return;
     if(result==='live'){
       state.textContent='《'+title+'》已上线';
@@ -1273,8 +1263,8 @@ async function watchPublication(sha,title,id,revision){
       }
       return;
     }
-    if(result==='failed'||++attempt>=24){
-      state.textContent='《'+title+'》'+(result==='failed'?'部署失败':'暂未确认上线');
+    if(result==='changed'||result==='failed'||++attempt>=24){
+      state.textContent='《'+title+'》'+(result==='changed'?'线上版本与提交不一致':result==='failed'?'部署失败':'暂未确认上线');
       const button=document.createElement('button');
       button.textContent='重新检查';
       button.onclick=()=>{button.remove();attempt=0;poll();};
@@ -1331,10 +1321,12 @@ async function versions(record){
           if(!await preserveDraft())throw Error('请先保存当前草稿。');
           const head=await currentHead();
           if(head.sha!==base)throw Error('馆藏已经更新，请刷新后重试。');
+          const warning=numberWarning(catalog,record.path,articleRecord(record.path,record.title,source));
+          if(warning&&!confirm(warning))return;
           const next=await commitFiles(head,[{path:record.path,type:'blob',mode:'100644',content:source}],'恢复馆藏版本 '+sha.slice(0,7));
           panel.close();$('library').close();
           status('版本已提交。上线后请刷新目录。');
-          watchPublication(next,record.title);
+          watchPublication(next,record.title,null,null,record.path,source);
         }catch(e){message.textContent=e.message;}
         finally{busy=restore.disabled=select.disabled=more.disabled=false;}
       };
@@ -1405,9 +1397,11 @@ $('removeForm').onsubmit=async event=>{
     validPath(r);
     $('removeStatus').textContent='正在提交删除…';
     const head=await currentHead();
+    const warning=numberWarning(catalog,r.path);
+    if(warning&&!confirm(warning))return $('removeStatus').textContent='已取消删除。';
     catalog.sha=await commitFiles(head,[{path:r.path,type:'blob',mode:'100644',sha:null}],'删除馆藏《'+r.title+'》');
     catalog.entries=catalog.entries.filter(item=>item.path!==r.path);
-    recount();
+    recount(catalog);
     if(same || $('fields').disabled) blankEditor();
     render();$('removal').close();showRecords();
     $('libraryStatus').textContent='已提交删除《'+r.title+'》，部署后生效。';

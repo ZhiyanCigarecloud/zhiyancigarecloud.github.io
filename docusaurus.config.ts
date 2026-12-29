@@ -13,6 +13,10 @@ import type {LoadedContent} from '@docusaurus/plugin-content-docs';
 
 // Derive the displayed numbers once for both MDX captions and archive links.
 import {readdirSync,readFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+function sharePath(original:string){
+  return '/s/'+createHash('sha256').update(original).digest('hex').slice(0,16)+'/';
+}
 function buildNumbers(){
   const yaml=require('js-yaml');
   const root=join(__dirname,'content');
@@ -70,9 +74,15 @@ function museumCollections(): Plugin {
   return {
     name: 'museum-collections',
     async postBuild({outDir}) {
+      const redirects=new Map<string,string>();
       for(const [original,route] of routes){
-        if(original===route || ranks[original])continue;
-        const dir=join(outDir,'collection',original.slice(1));
+        const permanent=sharePath(original);
+        if(redirects.has(permanent))throw Error('Duplicate share URL');
+        redirects.set(permanent,route);
+        if(original!==route && !ranks[original])redirects.set('/collection'+original+'/',route);
+      }
+      for(const [path,route] of redirects){
+        const dir=join(outDir,path);
         const to='/collection'+route+'/';
         await mkdir(dir,{recursive:true});
         await writeFile(join(dir,'index.html'),`<!doctype html><html lang="zh-CN"><head>
@@ -107,6 +117,7 @@ function museumCollections(): Plugin {
         title: doc.title,
         description: doc.description,
         href: doc.permalink,
+        sharePath: sharePath('/'+originalSlugs.get(String(doc.frontMatter.slug))),
         readingKey: originalSlugs.get(String(doc.frontMatter.slug)),
         hall: String(doc.frontMatter.museum_hall || ''),
         category: String(doc.frontMatter.category || ''),
