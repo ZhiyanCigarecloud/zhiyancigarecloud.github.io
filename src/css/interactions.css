@@ -65,15 +65,6 @@ body:has(.museum-home) .curator-intro p {text-wrap:balance;}
 body:has(.museum-home) .visit-button {width:min(100%,400px); padding:12px 22px; letter-spacing:.12em;}
 body:has(.museum-home) .visit-button > span {line-height:1;}
 .museum-home .hero-exhibit {position:relative;}
-.museum-home .hero-exhibit::before {
-  content:""; position:absolute; inset:-9px; pointer-events:none;
-  background:linear-gradient(currentColor 0 0) left top / 28px 1px,
-    linear-gradient(currentColor 0 0) left top / 1px 28px,
-    linear-gradient(currentColor 0 0) right bottom / 28px 1px,
-    linear-gradient(currentColor 0 0) right bottom / 1px 28px;
-  background-repeat:no-repeat; color:var(--museum-mineral);
-}
-.museum-home .hero-exhibit:has(.is-leaving)::before {display:none;}
 body:has(.museum-home) .home-update {align-items:center; padding-block:14px; font-size:14px;}
 body:has(.museum-home) .home-update > span {letter-spacing:.1em; color:var(--museum-mineral);}
 .home-update .latest-collection {flex:1; align-items:center; min-width:0;}
