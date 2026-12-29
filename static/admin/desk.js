@@ -1,9 +1,9 @@
-import {articleRecord,numberWarning,recount} from './numbering.js';
+import {articleRecord,numberWarning,recount,previewNumber,permanentLink} from './numbering.js?v=3';
 import {deploymentState} from './deployment.js?v=source-2';
 import { formatBlock, escapeText, noteFromSource, noteTail, validNoteDate, readNoteDefinitions, validDraftNotes, noteDefinitions, withoutReferences, entryImage, decodeEntities, sourceOffsets } from './entry-format.js';
 import { activeDraftSetting, draftSummary, openDraftDatabase, readStored, rememberDraft, updateDraft } from './draft-store.js';
 import {privatePhoto} from './privacy.js';
-import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=privacy-1';
+import {remoteDraftIndex,downloadDraft,uploadDraft} from './cloud-drafts.js?v=3';
 
 if (window.top !== window.self || !window.isSecureContext) {
   document.body.replaceChildren('请通过 HTTPS 在独立窗口中打开馆长工作台。');
@@ -144,7 +144,7 @@ function openSavedDraft(id,savedDraft){
   }
   dirty=draftSaved=true;
   rememberDraft(id);
-  if(savedDraft.submitted && savedDraft.original?.baseSha===savedDraft.submitted){
+  if(/^[a-f0-9]{40}$/.test(savedDraft.submitted||'') && savedDraft.original?.baseSha===savedDraft.submitted){
     dirty=false;
     watchPublication(savedDraft.submitted,savedDraft.title,id,savedDraft.revision,savedDraft.original.record.path,savedDraft.original.source);
   }
@@ -783,16 +783,14 @@ $('narrow').onclick = () => {
 };
 function entry() {
   const hall=value('hall'), category=value('category'), date=value('date');
-  const same=editing && editing.hall===hall && editing.category===category;
-  const peers=catalog.entries.filter(r=>r.hall===hall && r.category===category && r.path!==editing?.path);
-  const number=String(1+peers.filter(r=>r.date<date || (r.date===date && (!same || +r.number<+editing.number))).length).padStart(3,'0');
+  const {number,sourceNumber}=previewNumber(catalog,editing,hall,category,date);
   const label=[halls[hall],category,number].filter(Boolean).join(' · ');
   const day=date.split('-').map(Number);
   const written=date ? day[0]+'年'+day[1]+'月'+day[2]+'日' : '';
   const {main,notes}=readNoteDefinitions(value('body'));
   const blocks=main.split(/(\[图片\d+\])|\n[ \t]*\n+/).filter(Boolean).map(s=>s.trim()).filter(Boolean);
   const displayLabel=[halls[hall],displayName(hall,category),number].filter(Boolean).join(' · ');
-  return {title:value('title'),hall,category,date,number,label,displayLabel,written,blocks,notes};
+  return {title:value('title'),hall,category,date,number,sourceNumber,label,displayLabel,written,blocks,notes};
 }
 // Only allow the formatting we preview. Keep JSX, imports and expressions inert.
 function render() {
@@ -960,7 +958,7 @@ async function insertMedia(parts,replace,missing=0){
 // Treat the editor as plain text, including MDX syntax and import statements.
 function markdown(item,slug,paths) {
   const {title,hall,category,number,date,label,written,blocks,notes}=item;
-  const data={title,slug:'/'+slug,museum_hall:hall,category,specimen:number,date,hide_table_of_contents:true};
+  const data={title,slug:'/'+slug,museum_hall:hall,category,specimen:item.sourceNumber,date,hide_table_of_contents:true};
   const lines=Object.entries(data).map(([k,v])=>k+': '+JSON.stringify(v));
   const body=blocks.map(s=>s==='[分隔线]' ? '<hr />' : paths.has(s) ? '!['+escapeText(title)+']('+paths.get(s)+')' :
     formatBlock(s,false,notes)).join('\n\n');
@@ -1048,7 +1046,7 @@ $('editor').onsubmit = async event => {
     dirty=false;
     watchPublication(submitted,item.title,activeDraftId,draftSaved?draftRevision:null,path,content);
     status('已提交。');
-    for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['文章地址',linkTo(record)]]) {
+    for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['永久链接',await permanentLink(record)]]) {
       const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
       $('status').append('　',a);
     }
@@ -1061,9 +1059,13 @@ $('editor').onsubmit = async event => {
   finally {busy=$('exit').disabled=false;window.scrollTo(0,0);}
 };
 
-// The catalog is a snapshot of the deployed commit. Advance it only after a
-// successful fast-forward, so the next edit need not wait for Pages.
-function linkTo(r) {return '/collection/'+encodeURIComponent(r.slug)+'/';}
+async function setPermanentLink(anchor,record){
+  const key=record.sourceSlug||record.slug;
+  anchor.dataset.source=key;
+  anchor.removeAttribute('href');
+  const url=await permanentLink(record);
+  if(anchor.dataset.source===key)anchor.href=url;
+}
 function clearEditor() {
   activeDraftId=draftRevision=null;
   draftSaved=false;
@@ -1142,7 +1144,7 @@ function serialize(item,slug,paths) {
   const next=markdown(item,slug,paths);
   const end='\n---\n';
   const front=retitled.slice(0,retitled.indexOf(end,4)).replace(/^(museum_hall|category|specimen|date):.*$/gm,(_,k)=>
-    k+': '+JSON.stringify(({museum_hall:item.hall,category:item.category,specimen:item.number,date:item.date})[k]));
+    k+': '+JSON.stringify(({museum_hall:item.hall,category:item.category,specimen:item.sourceNumber,date:item.date})[k]));
   return front+next.slice(next.indexOf(end,4));
 }
 
@@ -1213,9 +1215,9 @@ function showEditing(r,draft,baseSha){
   for(const [id,photo] of draft.assets) photos.set(id,photo);
   $('mode').textContent='EDIT　 /　 编辑馆藏 · '+r.number;
   $('publish').textContent='保存修改　 ↗';
-  $('original').href=linkTo(r);
+  setPermanentLink($('original'),r);
   $('original').hidden=$('notice').hidden=false;
-  $('notice').textContent='保留原网址。更换展馆或分类后，按新分类重新编号。';
+  $('notice').textContent='永久链接不变。修改日期或分类可能改变编号。';
   if(draft.special) {
     for(const id of ['date','hall','category','body','pick']) $(id).disabled=true;
     $('notice').textContent='这篇使用专用排版。要在句末加脚注，请编辑 Markdown 原稿。';
@@ -1351,7 +1353,7 @@ function showRecords() {
     row.className='record';
     const meta=document.createElement('small'),a=document.createElement('a');
     meta.textContent=[halls[r.hall],displayName(r.hall,r.category),r.number,r.date].filter(Boolean).join(' · ');
-    a.href=linkTo(r);a.target='_blank';a.rel='noopener';a.textContent=r.title;
+    setPermanentLink(a,r);a.target='_blank';a.rel='noopener';a.textContent=r.title;
     info.append(a,meta);row.append(info);
     for(const [name,action] of [['编辑',loadEntry],['历史',versions],['删除',askRemove]]) {
       const button=document.createElement('button');

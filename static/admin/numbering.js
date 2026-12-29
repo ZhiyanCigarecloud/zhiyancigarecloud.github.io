@@ -35,3 +35,21 @@ export function numberWarning(catalog,path,replacement){
     changes.slice(0,6).map(r=>'《'+r.title+'》 '+old.get(r.path)+' → '+r.slug).join('\n')+
     (changes.length>6?'\n另有 '+(changes.length-6)+' 篇':'')+'\n继续提交？';
 }
+
+// Keep the source tie-breaker stable on edits. New entries follow all same-day peers.
+export function previewNumber(catalog,editing,hall,category,date){
+  const peers=catalog.entries.filter(r=>r.hall===hall&&r.category===category&&r.path!==editing?.path);
+  const same=editing?.hall===hall&&editing.category===category&&editing.date===date;
+  const today=peers.filter(r=>r.date===date);
+  const sourceNumber=same ? editing.sourceNumber||editing.number :
+    String(1+Math.max(0,...today.map(r=>Number(r.sourceNumber||r.number)))).padStart(3,'0');
+  const candidate={hall,category,date,sourceNumber,sourceSlug:editing?.sourceSlug||editing?.slug||'new'};
+  recount({...catalog,entries:[...peers.map(r=>({...r})),candidate]});
+  return {number:candidate.number,sourceNumber};
+}
+
+export async function permanentLink(record){
+  const key='/'+(record.sourceSlug||record.slug);
+  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key));
+  return '/s/'+Array.from(new Uint8Array(bytes,0,8),b=>b.toString(16).padStart(2,'0')).join('')+'/';
+}

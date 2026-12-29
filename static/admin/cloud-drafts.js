@@ -87,8 +87,8 @@ export async function uploadDraft(token,id,draft,sha,signal){
     const images=await Promise.all(draft.images.map(async ([marker,photo])=>[marker,{
       path:photo.path,type:photo.blob?.type,data:photo.blob?await encodeBlob(await privatePhoto(photo.blob)):undefined,
     }]));
-    const {title,body,hall,category,date,original,conflict,curatorNote,curatorNoteDate}=draft;
-    payload.draft={title,body,hall,category,date,original,conflict,curatorNote,curatorNoteDate,images};
+    const {title,body,hall,category,date,original,submitted,conflict,curatorNote,curatorNoteDate}=draft;
+    payload.draft={title,body,hall,category,date,original,submitted,conflict,curatorNote,curatorNoteDate,images};
   }
   const packed=new Blob([JSON.stringify(payload)],{type:'application/json'});
   if(packed.size>45_000_000) throw Error('这篇草稿的配图过大，暂时只能保存在本机。');
