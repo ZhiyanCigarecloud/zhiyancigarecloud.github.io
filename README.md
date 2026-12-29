@@ -135,7 +135,7 @@ hide_table_of_contents: true
 
 ## 本地开发
 
-需要 Node.js 22、Python 3 和 fontTools。下面的 `python3` 在部分 Windows 环境中需改成 `python`。
+需要 Node.js 22.19 或更新版本、Python 3 和 fontTools。下面的 `python3` 在部分 Windows 环境中需改成 `python`。
 
 ```bash
 npm ci

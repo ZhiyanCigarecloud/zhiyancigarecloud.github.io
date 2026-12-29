@@ -8,11 +8,12 @@
     "build": "docusaurus build",
     "serve": "docusaurus serve",
     "typecheck": "tsc --noEmit",
-    "prebuild": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
-    "predev": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
-    "prestart": "python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
+    "prebuild": "python3 scripts/prepare-shoes.py && python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
+    "predev": "python3 scripts/prepare-shoes.py && python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
+    "prestart": "python3 scripts/prepare-shoes.py && python3 scripts/prepare-font.py && node scripts/prepare-images.mjs",
     "postbuild": "python3 scripts/check-links.py",
-    "check:links": "python3 scripts/check-links.py --external"
+    "check:links": "python3 scripts/check-links.py --external",
+    "postinstall": "node scripts/compat-domutils.mjs"
   },
   "dependencies": {
     "@docusaurus/core": "3.10.2",
@@ -30,12 +31,24 @@
     "@docusaurus/module-type-aliases": "3.10.2",
     "@docusaurus/tsconfig": "3.10.2",
     "@docusaurus/types": "3.10.2",
+    "@fontsource-variable/inter": "6.0.1",
+    "@fontsource-variable/noto-sans-sc": "6.0.0",
     "@types/react": "^19.0.0",
-    "cheerio": "1.0.0-rc.12",
-    "sharp": "0.34.5",
+    "cheerio": "1.2.0",
+    "sharp": "0.35.6",
+    "tailwindcss": "3.4.17",
     "typescript": "~5.6.3"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.19.0"
+  },
+  "overrides": {
+    "tinypool": "2.2.0",
+    "websocket-driver": "0.8.3",
+    "uuid": "11.1.1",
+    "serialize-javascript": "7.1.7",
+    "css-what": "8.1.0",
+    "domutils": "4.1.2",
+    "parse5": "8.1.1"
   }
 }

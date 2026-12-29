@@ -90,7 +90,33 @@ function museumCollections(): Plugin {
   };
 }
 
+const previews: Record<string,{variants:{url:string}[]}> = JSON.parse(readFileSync("scripts/reading-images.json","utf8"));
 const config: Config = {
+  markdown: {
+    async parseFrontMatter(params) {
+      const result = await params.defaultParseFrontMatter(params);
+      const {frontMatter: fields, content} = result;
+      if (!fields.museum_hall) return result;
+      const images = [...content.matchAll(/(?:!\[[^\]]*\]\(|<img\b[^>]*?\bsrc=["'])(\/img\/[\w./-]+)/g)];
+      const first = images[0]?.[1];
+      const variants = first && previews[first]?.variants;
+      fields.image ||= variants ? variants[variants.length-1].url : first || '/img/fossil.webp';
+      if (!fields.description) {
+        const fragment = loadHTML(content
+          .replace(/^import .*$/gm,'')
+          .replace(/\[← 返回.*?\]\(.*\)|!\[[^\]]*\]\([^)]*\)/g,'')
+          .replace(/\[([^\]]+)\]\([^)]*\)/g,'$1')
+          .replace(/^\[\^note-\d+\]:.*$/gm,'').replace(/\[\^note-\d+\]/g,'')
+          .replace(/^#{1,6}\s+|\*\*|\x60/gm,''), {}, false);
+        fragment('[classname~="writing-date"],[classname~="album-date"],.writing-date,.album-date,script,style,svg,button').remove();
+        const text = fragment.root().text().replace(/\s+/g,' ').trim();
+        const chars = Array.from(text);
+        const fallback = [fields.title, fields.category, images.length && images.length+' 张图片'].filter(Boolean).join(' · ');
+        fields.description = chars.length > 135 ? chars.slice(0,134).join('')+'…' : text || fallback;
+      }
+      return result;
+    },
+  },
   title: '纸烟的博物馆奇妙夜',
   favicon: 'img/brand-origami-rex.png',
   tagline: '一只叫纸烟的恐龙，在这里收藏学习、探索、小说诗歌与杂谈感悟。',
