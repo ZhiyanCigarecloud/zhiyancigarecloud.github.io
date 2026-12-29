@@ -1,0 +1,434 @@
+:root {
+      --page-bg: #FAF9F5;
+      --card-bg: #FFFFFF;
+      --card-border: #ECEAE4;
+      --ink: #232A3E;
+      --ink-muted: #7C8291;
+      --pixel-beige: #ffebaf;
+      --tomato-pink: #F5A3A6;
+      --leaf-green: #9DE085;
+      --horn-blue: #6CA8FF;
+      --scarf-lavender: #B09DBB;
+      --soft-surface: #F6F5F0;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background-color: var(--page-bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Inter", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    /* 主卡片容器 */
+    .widget-card {
+      width: 100%;
+      max-width: 520px;
+      background-color: var(--card-bg);
+      border: 1.5px solid var(--card-border);
+      border-radius: 26px;
+      box-shadow:
+        0 14px 36px -14px rgba(35, 42, 62, 0.08),
+        0 2px 6px rgba(35, 42, 62, 0.03);
+      padding: 20px 22px 18px;
+    }
+
+    /* 顶部模式切换栏 */
+    .top-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+      flex-wrap: wrap;
+    }
+
+    .mode-group {
+      display: flex;
+      flex: 1;
+      min-width: 220px;
+      background-color: var(--soft-surface);
+      padding: 4px;
+      border-radius: 16px;
+      gap: 4px;
+    }
+
+    .mode-pill {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: var(--ink-muted);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 7px 10px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .mode-pill:hover {
+      color: var(--ink);
+    }
+
+    .mode-pill.active {
+      background-color: var(--card-bg);
+      color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 2px 6px rgba(35, 42, 62, 0.07);
+    }
+
+    .demo-btn {
+      border: 1px solid var(--card-border);
+      background-color: var(--soft-surface);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 7px 12px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .demo-btn:hover {
+      background-color: #EFECE3;
+      border-color: #DFDCD2;
+    }
+
+    /* 图片展示舞台：纯白背景与原图无缝融合，局部逐帧动画 */
+    .art-stage {
+      position: relative;
+      width: 100%;
+      background-color: #FFFFFF;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 1px solid #F2F0EA;
+      margin-bottom: 14px;
+      user-select: none;
+    }
+
+    .art-stage.drag-over {
+      outline: 2px dashed var(--horn-blue);
+      outline-offset: -4px;
+    }
+
+    .art-image {
+      display: block;
+      width: 100%;
+      height: auto;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      /* 严格禁止任何动画或形变 */
+      animation: none !important;
+      transform: none !important;
+      transition: none !important;
+    }
+
+    /* 精准覆盖原图左上角 25:00 区域的纯白遮罩 + 实时像素倒计时 */
+    .timer-mask {
+      position: absolute;
+      left: 4%;
+      top: 32%;
+      width: 45%;
+      height: 21%;
+      background-color: #FFFFFF;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .timer-mask.hidden {
+      display: none;
+    }
+
+    .pixel-clock-svg {
+      width: 96%;
+      height: 92%;
+      display: block;
+      shape-rendering: crispEdges;
+    }
+
+    /* 图片加载失败时的柔和提示占位 */
+    .fallback-box {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 36px 20px;
+      background-color: #FFFFFF;
+      color: var(--ink-muted);
+      gap: 10px;
+    }
+
+    .fallback-box.visible {
+      display: flex;
+    }
+
+    .fallback-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .fallback-desc {
+      font-size: 12px;
+      line-height: 1.6;
+      max-width: 300px;
+    }
+
+    .fallback-btn {
+      margin-top: 4px;
+      border: none;
+      background-color: var(--ink);
+      color: #FFFFFF;
+      font-size: 13px;
+      font-weight: 500;
+      padding: 8px 16px;
+      border-radius: 12px;
+      cursor: pointer;
+    }
+
+    /* 柔和进度条 */
+    .progress-track {
+      width: 100%;
+      height: 5px;
+      background-color: var(--soft-surface);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 100%;
+      background-color: var(--horn-blue);
+      border-radius: 999px;
+      transition: width 0.3s linear, background-color 0.3s ease;
+    }
+
+    /* 时间到时的柔和文字提示 */
+    .notice-bar {
+      min-height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 12px;
+      font-size: 13px;
+      color: var(--ink-muted);
+      text-align: center;
+    }
+
+    .notice-bar.alerting {
+      color: var(--ink);
+      font-weight: 600;
+      background-color: #FDF3F3;
+      border: 1px solid #F7D8D9;
+      border-radius: 12px;
+      padding: 6px 12px;
+    }
+
+    /* 主控制按钮行 */
+    .controls-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .btn-primary {
+      flex: 1;
+      height: 44px;
+      border: none;
+      border-radius: 14px;
+      background-color: var(--ink);
+      color: #FFFFFF;
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.5px;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.12s ease;
+    }
+
+    .btn-primary:hover {
+      background-color: #1A2030;
+    }
+
+    .btn-primary:active {
+      transform: scale(0.98);
+    }
+
+    .btn-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 14px;
+      border: 1px solid var(--card-border);
+      background-color: var(--soft-surface);
+      color: var(--ink);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.12s ease;
+    }
+
+    .btn-icon:hover {
+      background-color: #EFECE3;
+    }
+
+    .btn-icon:active {
+      transform: scale(0.95);
+    }
+
+    /* 底部低调工具栏：更换图片 & 覆盖原图时间开关 */
+    .footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #F2F0EA;
+      flex-wrap: wrap;
+    }
+
+    .upload-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 8px;
+      transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    .upload-label:hover {
+      background-color: var(--soft-surface);
+      color: var(--ink);
+    }
+
+    .toggle-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: var(--ink-muted);
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .toggle-label input[type="checkbox"] {
+      accent-color: var(--ink);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
+    }
+
+    .hidden-icon {
+      display: none;
+    }
+
+body{background:radial-gradient(ellipse at center,#20224a,#080c20 76%);padding:12px}
+.widget-card{background:#151b36;border-color:#353c61;box-shadow:0 20px 65px #05081888;padding:16px;max-width:610px}
+.art-stage,.timer-mask{background:#191f43;border-color:#414973}
+.art-image{visibility:hidden}
+.mode-group,.progress-track{background:#0d122a}
+.mode-pill,.notice-bar{color:#bac4ea}
+.mode-pill.active,.mode-pill:hover,.demo-btn,.demo-btn:hover,.btn-icon,.btn-icon:hover{background:#303961;color:#fff2cc;border-color:#424c77}
+.btn-primary,.btn-primary:hover{background:#bdc6ff;color:#151b36}
+.notice-bar.alerting{background:#442946;color:#ffced7}
+@media(max-width:420px){.widget-card{padding:10px}.mode-group{min-width:190px}.mode-pill{padding:7px 2px}.top-bar{gap:4px}.demo-btn{padding:8px 6px}}
+
+.music{border-top:1px solid #343e63;margin-top:16px;padding-top:12px;font-size:13px;color:#cad2f6;display:grid;gap:10px}
+.music a{color:#ffe6a4;text-decoration:none}
+.music [hidden]{display:none}
+.music label{cursor:pointer;white-space:nowrap;background:#303961;padding:7px 10px;border-radius:10px}
+.music div{display:flex;align-items:center;gap:8px}
+#track{flex:1;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.music audio{width:100%;height:34px;color-scheme:dark}
+
+.widget-card{max-width:540px}
+.music{background:#202849;border:1px solid #36406a;border-radius:17px;padding:12px;margin-top:15px;gap:0}
+#cover{width:62px;height:62px;object-fit:contain;border-radius:9px;flex:none}
+#deck{width:100%;display:flex;align-items:center;gap:12px;background:none;border:0;color:#fff;text-align:left;padding:0;cursor:pointer}
+.meta{min-width:0;flex:1;display:grid;gap:4px}
+.meta strong{font-size:15px;line-height:1.3;overflow-wrap:anywhere}
+.meta small{color:#b6c2eb;font-size:11px}
+#tag{color:#ffe4a2;letter-spacing:1px}
+#arrow{background:#394574;border-radius:50%;width:34px;height:34px;display:grid;place-items:center;flex:none}
+#deck[aria-expanded=true] #arrow svg{transform:rotate(180deg)}
+#slot{margin-top:12px;color:#c2cdf4}
+#slot iframe{color-scheme:light}
+#source{background:none;border:none;color:#b6c2eb;padding:10px 0 0;font-size:12px;cursor:pointer}
+#local{margin-top:10px;color-scheme:dark}
+#local audio{margin-top:10px}
+#local label{padding:8px 10px}
+.mode-pill{padding:10px 0}
+.mode-pill.active{background:#3d4978}
+body.rest .mode-pill.active,body.rest #arrow{background:#514470}
+body.rest .btn-primary{background:#d5c4ff}
+body.rest .music{background:#292543;border-color:#49416b}
+body.rest #tag{color:#e3ceff}
+@media(max-width:420px){.music{padding:10px}#deck{gap:9px}#cover{width:54px;height:54px}.meta strong{font-size:14px}}
+
+.music,body.rest .music{background:#faf9f6;border:0;color:#303049}
+#deck,#slot,#local{color:#20253a}
+#tag,body.rest #tag{color:#63588b}
+.meta small,#source{color:#566079}
+#arrow,body.rest #arrow{background:#e5e5f3;color:#363459}
+#pick{color:white}
+#source{margin:auto;padding:12px 6px 2px}
+#local{color-scheme:light}
+
+#nav{display:grid;grid-template-columns:auto 1fr auto;gap:6px;align-items:center;margin-top:12px}
+#nav[hidden],#nav button[hidden]{display:none}
+#nav button{border:0;background:#e7e8f6;color:#353759;border-radius:10px;font-size:13px;padding:10px 12px;cursor:pointer}
+#nav button:active{background:#ccd2f6}
+#nav button:disabled{opacity:.5}
+#now{text-align:center;font-size:12px;color:#46496a}
+.controls-row{margin-top:14px}
+body{display:block;background:#151b36;padding:0}
+.widget-card{max-width:none;padding:10px;border:0;border-radius:0;box-shadow:none}
+.top-bar,.art-stage,.controls-row,.progress-track{margin-bottom:6px}
+.controls-row,.music{margin-top:6px}
+.art-stage{width:100%;height:calc(100vw - 210px);min-height:145px;display:flex;justify-content:center}
+.art-stage canvas{object-fit:contain}
+.art-image{height:100%;width:auto}
+.timer-mask{left:calc(50% - max(88.93px, (100vw - 210px)*.61333));width:max(87px, (100vw - 210px)*.6)}
+.music{padding:8px 10px}
+#cover{width:40px;height:40px}
+#source{padding:4px 2px 0;font-size:12px}
+.mode-pill{padding:6px 0}
+.btn-primary,.btn-icon{min-height:36px;height:36px;padding:0}
+html{scrollbar-width:none;overscroll-behavior:contain}
+::-webkit-scrollbar{display:none}
+#advance{margin:8px auto 0;background:none;border:none;color:#504a80;cursor:pointer;font-size:13px}
+
+.music[hidden]{display:none}
+body.exam .art-stage{height:calc(100vw - 146px)}
+body.exam .timer-mask{left:calc(50% - max(88.93px, (100vw - 146px)*.61333));width:max(87px, (100vw - 146px)*.6)}
+body.exam .mode-pill.active{background:#554461;color:#ffe8af}
+.mode-pill{white-space:nowrap;font-size:clamp(12px,3.4vw,14px)}

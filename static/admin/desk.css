@@ -94,3 +94,8 @@ html:has(dialog[open]){overflow:hidden}
 .footnote-preview {vertical-align:super;font-size:.78em;line-height:1;margin:0 .2em;padding:.12em .35em}
 .footnote-preview-text {display:block;border-inline-start:2px solid #64499a;padding:.45em .75em;margin:.4em 0;color:#463065;font-size:.9em;overflow-wrap:anywhere}
 .footnote-preview-text[hidden] {display:none}
+#versionSource{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;max-height:48vh;font:inherit}
+#versions{max-width:min(92vw,780px);max-height:88vh;overflow:auto}
+#versionList{max-width:100%}
+#deployments p{font-size:15px;margin:6px 0}
+@media(max-width:540px){#records .record{flex-wrap:wrap}#records .record>div{flex-basis:100%}}

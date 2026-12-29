@@ -130,11 +130,28 @@ export function HallPage({hallId}: {hallId: HallId}) {
   const {page, totalPages, items} = paginate(entries, params.get('page'));
   const heading = useRef<HTMLHeadingElement>(null);
   const firstRender = useRef(true);
+  const positionKey='museum:archive:'+JSON.stringify([hallId,category,page]);
+  function rememberList(){
+    try{sessionStorage.setItem(positionKey,String(window.scrollY));}catch{}
+  }
   useEffect(() => {
-    if (firstRender.current) {firstRender.current = false; return;}
+    if (!isBrowser) return;
+    const first=firstRender.current;
+    firstRender.current=false;
+    if(first || search){
+      try{
+        const y=sessionStorage.getItem(positionKey);
+        if(y!==null){
+          sessionStorage.removeItem(positionKey);
+          const frame=requestAnimationFrame(()=>window.scrollTo({top:Number(y),behavior:'instant'}));
+          return ()=>cancelAnimationFrame(frame);
+        }
+      }catch{}
+    }
+    if(first)return;
     heading.current?.focus({preventScroll: true});
     heading.current?.scrollIntoView({block: 'start'});
-  }, [page, category]);
+  }, [page, category, isBrowser, positionKey, search]);
   const pageUrl = (number: number, selected = category) => {
     const query = new URLSearchParams();
     if (selected) query.set('category', selected);
@@ -154,7 +171,7 @@ export function HallPage({hallId}: {hallId: HallId}) {
       </header>
       <div className="archive-section-heading"><h2>{categoryLabel(hallId,category) || hall.subject}</h2><span>共 {entries.length} 篇馆藏</span></div>
       <section className="archive-list" aria-label={`${hall.title}馆藏目录`}>
-        {items.length ? <ol>{items.map(item => <li key={item.id}><Link to={item.href}><span className="specimen-number">{item.specimen}</span><span className="specimen-title">{item.category && !category && <span className="archive-category-label">{categoryLabel(hallId,item.category)} · </span>}{item.title}</span></Link><DateLabel date={item.date} label="" /><span className="archive-arrow" aria-hidden="true">↗</span></li>)}</ol> : <p className="empty-hall">{category ? `暂时还没有${categoryLabel(hallId,category)}，等待下一次发掘。` : '尚无馆藏，等待下一次发掘。'}</p>}
+        {items.length ? <ol>{items.map(item => <li key={item.id}><Link to={item.href} onClick={rememberList}><span className="specimen-number">{item.specimen}</span><span className="specimen-title">{item.category && !category && <span className="archive-category-label">{categoryLabel(hallId,item.category)} · </span>}{item.title}</span></Link><DateLabel date={item.date} label="" /><span className="archive-arrow" aria-hidden="true">↗</span></li>)}</ol> : <p className="empty-hall">{category ? `暂时还没有${categoryLabel(hallId,category)}，等待下一次发掘。` : '尚无馆藏，等待下一次发掘。'}</p>}
       </section>
       {entries.length > 0 && <nav className="archive-pagination" aria-label="馆藏目录分页">
         {page > 1 ? <Link rel="prev" to={pageUrl(page - 1)}>← 上一页</Link> : <span aria-disabled="true">← 上一页</span>}

@@ -17,4 +17,7 @@
 .bar button:last-child {color:#242329;background:#f4f1e9;border-radius:5px;}
 .canvas {display:flex; overflow:auto; flex:1; min-height:0; overscroll-behavior:contain; padding-bottom:env(safe-area-inset-bottom);}
 .canvas img {margin:auto;flex:none;max-height:100%;max-width:100%;cursor:zoom-in;}
-.canvas img.large {max-height:none;max-width:none;width:min(1530px,220vw);height:auto;cursor:zoom-out;}
+.canvas {touch-action:pan-x pan-y;overscroll-behavior:contain;user-select:none;}
+.bar button:disabled {opacity:.35;cursor:default;}
+.bar button[aria-label] {font-size:26px;min-width:40px;}
+@media(max-width:480px){.bar{gap:3px;padding-inline:8px;font-size:14px}.bar button{padding-inline:8px}.bar span{margin:auto}}
