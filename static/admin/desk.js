@@ -993,7 +993,8 @@ $('editor').onsubmit = async event => {
     let head=await publicationHead(item.hall,item.category);
     await verifyEditingSource(head);
     item=entry();
-    const slug=editing?.slug || item.hall+'-'+crypto.randomUUID();
+    // The source key is permanent. The published URL follows the category order.
+    const slug=editing?.sourceSlug || editing?.slug || item.hall+'-'+crypto.randomUUID();
     const tree=[], paths=new Map();
     for(const marker of new Set(item.blocks.filter(s=>photos.has(s)))) {
       if(photos.get(marker).path) {paths.set(marker,photos.get(marker).path);continue;}
@@ -1032,7 +1033,7 @@ $('editor').onsubmit = async event => {
       if(photo.blob) recentImages.set(path,photo.blob);
     }
     const record=editing?.special ? {...editing.record,title:item.title} : {
-      path,slug,title:item.title,category:item.category,hall:item.hall,number:item.number,date:item.date
+      path,slug,sourceSlug:slug,sourceNumber:item.number,title:item.title,category:item.category,hall:item.hall,number:item.number,date:item.date
     };
     catalog.entries=[record,...catalog.entries.filter(r=>r.path!==path)];
     recount();
@@ -1046,7 +1047,7 @@ $('editor').onsubmit = async event => {
     dirty=false;
     watchPublication(submitted,item.title,activeDraftId,draftSaved?draftRevision:null);
     status('已提交。');
-    for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['文章地址','/collection/'+slug+'/']]) {
+    for(const [text,url] of [['查看部署','https://github.com/'+repo.slice(7)+'/actions'],['文章地址',linkTo(record)]]) {
       const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';a.textContent=text;
       $('status').append('　',a);
     }
@@ -1063,10 +1064,13 @@ $('editor').onsubmit = async event => {
 // successful fast-forward, so the next edit need not wait for Pages.
 function recount() {
   catalog.numbers={};
-  for(const r of [...catalog.entries].sort((a,b)=>a.date.localeCompare(b.date)||+a.number- +b.number||a.slug.localeCompare(b.slug))) {
+  for(const r of [...catalog.entries].sort((a,b)=>a.date.localeCompare(b.date)||Number(a.sourceNumber||a.number)-Number(b.sourceNumber||b.number)||(a.sourceSlug||a.slug).localeCompare(b.sourceSlug||b.slug))) {
     const key=r.hall+'/'+r.category;
     catalog.numbers[key]=(catalog.numbers[key]||0)+1;
     r.number=String(catalog.numbers[key]).padStart(3,'0');
+    const index=catalog.categories[r.hall]?.indexOf(r.category)??-1;
+    const code=catalog.categoryCodes?.[key] || (index>=0?'group'+(index+1):'general');
+    if(catalog.categoryCodes)r.slug=r.hall+'-'+code+'-'+r.number;
   }
 }
 function linkTo(r) {return '/collection/'+encodeURIComponent(r.slug)+'/';}
