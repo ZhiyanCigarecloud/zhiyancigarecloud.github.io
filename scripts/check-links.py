@@ -3,7 +3,8 @@ from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, unquote
-import sys, subprocess
+from xml.etree import ElementTree
+import re, sys, subprocess
 
 root = Path("build").resolve()
 site = "https://zhiyancigarecloud.github.io/"
@@ -47,6 +48,36 @@ for path, page in pages.items():
             broken.add((source, link))
         elif target in pages and url.fragment and unquote(url.fragment) not in pages[target].ids:
             broken.add((source, link))
+# Check links generated outside article HTML.
+
+if "Sitemap: " + site + "sitemap.xml" not in (root / "robots.txt").read_text():
+    broken.add(("robots.txt", "sitemap.xml"))
+locations = {element.text for element in ElementTree.parse(root / "sitemap.xml").iterfind(".//{*}loc")}
+for path in (root / "collection").glob("*/index.html"):
+    location = site + str(path.parent.relative_to(root)) + "/"
+    if location not in locations and "noindex" not in path.read_text():
+        broken.add(("sitemap.xml missing", location))
+for url in locations:
+    route = urlsplit(url).path
+    if not url.startswith(site) or route.strip("/") in {"admin","about","courses","field","literature"}:
+        broken.add(("unexpected sitemap entry", url))
+    elif not (root / unquote(route).lstrip("/") / "index.html").is_file():
+        broken.add(("sitemap.xml", url))
+print(len(locations), "sitemap URLs")
+
+catalog = root / "projects/running-shoes/catalog.js"
+for photo in re.findall(r'"(photos/[^"]+)"', catalog.read_text()):
+    if not (catalog.parent / photo).is_file():
+        broken.add(("catalog.js", photo))
+for css in root.rglob("*.css"):
+    for quoted, value, bare in re.findall(r"""url\(\s*(?:(["'])(.*?)\1|([^"'()]*))\s*\)""", css.read_text(), re.S):
+        link = (value or bare).strip()
+        if link.startswith(("#","data:")):
+            continue
+        url = urlsplit(urljoin(site + str(css.relative_to(root)), link))
+        if url.hostname == urlsplit(site).hostname and not (root / unquote(url.path).lstrip("/")).is_file():
+            broken.add((str(css.relative_to(root)), link))
+
 for item in sorted(broken):
     print("BROKEN", *item)
 print(len(pages), "pages,", len(broken), "broken local links,", len(external), "external URLs")
@@ -58,7 +89,7 @@ def check(url):
                                 capture_output=True, text=True)
         if not result.returncode and result.stdout.startswith(("2","3")):
             return
-    print("VERIFY", result.stdout, external[url], url)
+    print("::warning::Verify external link", result.stdout, external[url], url)
 
 if "--external" in sys.argv:
     with ThreadPoolExecutor(6) as pool:
