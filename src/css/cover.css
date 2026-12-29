@@ -86,9 +86,10 @@ body:has(.museum-home) .visit-button,body:has(.museum-home) .visit-button > span
 .entrance-animation {width:min(640px,100%); height:auto; max-height:64svh;}
 .entrance-controls {font-size:16px;}
 @media(max-width:600px) {.entrance-page {min-height:calc(100svh - 72px); padding:24px 16px;} .entrance-controls {font-size:14px;}}
-.fossil-puzzle .specimen-image {height:auto; overflow:visible;}
+.fossil-puzzle.specimen-picture {background:transparent !important;}
+.fossil-puzzle .specimen-image {height:100%; aspect-ratio:auto; overflow:visible; filter:drop-shadow(0 3px 3px #47371d18);}
 .fossil-piece {opacity:0; transform-box:fill-box; transform-origin:center;}
-.fossil-puzzle.is-leaving {background:transparent !important;}
+
 .is-leaving .fossil-whole {visibility:hidden;}
 .is-leaving .fossil-piece {opacity:1; animation:fossil-scatter 900ms cubic-bezier(.4,0,.8,.45) var(--piece-delay) both;}
 @keyframes fossil-scatter {
