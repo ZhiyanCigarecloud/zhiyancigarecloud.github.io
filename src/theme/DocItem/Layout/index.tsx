@@ -22,7 +22,7 @@ export default function ReadingLayout(props: Props) {
   if(current)query.set('category',current.category||'未分类');
   if(i>=PAGE_SIZE)query.set('page',String(Math.floor(i/PAGE_SIZE)+1));
   const archive=hall ? hall.href+'?'+query.toString() : '';
-  return <ReadingImages key={metadata.id}>
+  return <ReadingImages key={metadata.id} readingKey={current?.readingKey}>
     {hall && <nav className="reader-path" aria-label="文章位置"><Link to="/halls/">四馆简介</Link><span aria-hidden="true">/</span><Link to={hall.href}>{hall.title}</Link>{current?.category && <><span aria-hidden="true">/</span><Link to={archive}>{categoryLabel(current.hall,current.category)}</Link></>}</nav>}
     <ReadingTools archive={archive}/>
     <OriginalLayout {...props} />

@@ -1,9 +1,9 @@
 import {useEffect} from 'react';
 
-export default function useReadingPosition() {
+export default function useReadingPosition(readingKey?:string) {
   useEffect(() => {
     const path = location.pathname;
-    const key = 'museum:reading:' + path.replace(/\/$/, '');
+    const key = readingKey ? 'museum:reading:/collection/'+readingKey : 'museum:reading:' + path.replace(/\/$/, '');
     let fraction = 0;
     try { fraction = Number(localStorage.getItem(key)); } catch { return; }
     const range = () => document.documentElement.scrollHeight - innerHeight;
@@ -50,5 +50,5 @@ export default function useReadingPosition() {
       document.removeEventListener('visibilitychange', visibility);
       save();
     };
-  }, []);
+  }, [readingKey]);
 }

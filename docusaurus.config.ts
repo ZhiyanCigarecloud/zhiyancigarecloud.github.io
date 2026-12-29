@@ -1,8 +1,9 @@
 import readingPhotos from './src/utils/readingPhotos';
 import type {Config, Plugin} from '@docusaurus/types';
-import {writeFile, readFile} from 'node:fs/promises';
+import {mkdir, writeFile, readFile} from 'node:fs/promises';
 import {load as loadHTML} from 'cheerio';
 import {join} from 'node:path';
+import codes from './src/data/categoryCodes.json';
 import categories from './src/data/categories.json';
 import labels from './src/data/categoryLabels.json';
 import remarkWordCount, {articleHeadings} from './src/utils/wordCount';
@@ -21,16 +22,28 @@ function buildNumbers(){
       return yaml.load(header,{schema:yaml.JSON_SCHEMA});
     }).filter(f=>f?.museum_hall && !f.unlisted && !f.draft && f.slug);
   const counts:Record<string,number>={};
-  const result:Record<string,string>={};
+  const ranks:Record<string,string>={};
+  const routes=new Map<string,string>();
+  const categoryCodes:Record<string,string>={...codes};
+  for(const [hall,names] of Object.entries(categories)){
+    names.forEach((name,i)=>{categoryCodes[hall+'/'+name] ??= 'group'+(i+1);});
+  }
   for(const f of records.sort((a,b)=>String(a.date||'').localeCompare(String(b.date||'')) ||
     Number(a.specimen)-Number(b.specimen) || a.slug.localeCompare(b.slug))){
     const key=f.museum_hall+'/'+(f.category||'');
     counts[key]=(counts[key]||0)+1;
-    result[f.slug]=String(counts[key]).padStart(3,'0');
+    const code=categoryCodes[key] || 'general';
+    const number=String(counts[key]).padStart(3,'0');
+    const route='/'+f.museum_hall+'-'+code+'-'+number;
+    if(!/^\/[a-z0-9-]+$/i.test(f.slug)||routes.has(f.slug)||ranks[route])
+      throw Error('Invalid or duplicate collection route: '+f.slug);
+    routes.set(f.slug,route);
+    ranks[route]=number;
   }
-  return result;
+  return {routes,ranks,categoryCodes};
 }
-const ranks=buildNumbers();
+const {routes,ranks,categoryCodes}=buildNumbers();
+const originalSlugs=new Map([...routes].map(([key,route])=>[route,key.slice(1)]));
 type PublicSearchPage = {id: string; href: string};
 
 async function writeSearchIndex(outDir: string, pages: PublicSearchPage[]) {
@@ -53,12 +66,24 @@ function stripSlashes(path: string) {
 function museumCollections(): Plugin {
   const numbers: Record<string, number> = {};
   let searchPages: PublicSearchPage[] = [];
-  const entries: {path:string; title:string; slug:string; hall:string; category:string; number:string; date:string}[] = [];
+  const entries: {path:string; title:string; slug:string; sourceSlug?:string; sourceNumber:string; hall:string; category:string; number:string; date:string}[] = [];
   return {
     name: 'museum-collections',
     async postBuild({outDir}) {
+      for(const [original,route] of routes){
+        if(original===route || ranks[original])continue;
+        const dir=join(outDir,'collection',original.slice(1));
+        const to='/collection'+route+'/';
+        await mkdir(dir,{recursive:true});
+        await writeFile(join(dir,'index.html'),`<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8"><meta name="robots" content="noindex,follow">
+<link rel="canonical" href="${config.url}${to}"><title>前往馆藏</title>
+<script>location.replace("${to}"+location.search+location.hash)</script>
+<noscript><meta http-equiv="refresh" content="0;url=${to}"></noscript>
+</head><body><a href="${to}">前往馆藏</a></body></html>`);
+      }
       await writeFile(join(outDir, 'admin', 'catalog.json'), JSON.stringify({
-        sha: process.env.GITHUB_SHA, numbers, categories, entries, labels,
+        sha: process.env.GITHUB_SHA, numbers, categories, entries, labels, categoryCodes,
       }));
       await writeSearchIndex(outDir, searchPages);
     },
@@ -70,6 +95,7 @@ function museumCollections(): Plugin {
       for (const {frontMatter: f, title, source, slug} of docs) {
         entries.push({
           path:source.replace(/^@site\//,''), title, slug:slug.replace(/^\//,''),
+          sourceSlug:originalSlugs.get(String(f.slug)), sourceNumber:String(f.specimen || '0'),
           hall:String(f.museum_hall), category:String(f.category || ''),
           number:ranks[String(f.slug)] || String(f.specimen), date:String(f.date || ''),
         });
@@ -81,6 +107,7 @@ function museumCollections(): Plugin {
         title: doc.title,
         description: doc.description,
         href: doc.permalink,
+        readingKey: originalSlugs.get(String(doc.frontMatter.slug)),
         hall: String(doc.frontMatter.museum_hall || ''),
         category: String(doc.frontMatter.category || ''),
         specimen: ranks[String(doc.frontMatter.slug)] || String(doc.frontMatter.specimen || '—'),
@@ -97,6 +124,8 @@ const config: Config = {
       const result = await params.defaultParseFrontMatter(params);
       const {frontMatter: fields, content} = result;
       if (!fields.museum_hall) return result;
+      const route=routes.get(String(fields.slug));
+      if(route)fields.slug=route;
       const images = [...content.matchAll(/(?:!\[[^\]]*\]\(|<img\b[^>]*?\bsrc=["'])(\/img\/[\w./-]+)/g)];
       const first = images[0]?.[1];
       const variants = first && previews[first]?.variants;

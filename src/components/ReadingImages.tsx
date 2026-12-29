@@ -6,8 +6,8 @@ const selector = '.paper-sheets button, .travel-photo-grid a, .theme-doc-markdow
 const distance = (touches:React.TouchList) =>
   Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
 
-export default function ReadingImages({children}: {children: React.ReactNode}) {
-  useReadingPosition();
+export default function ReadingImages({children,readingKey}: {readingKey?:string;children: React.ReactNode}) {
+  useReadingPosition(readingKey);
   const dialog = useRef<HTMLDialogElement>(null);
   const holder = useRef<HTMLDivElement>(null);
   const origin = useRef<HTMLElement | null>(null);

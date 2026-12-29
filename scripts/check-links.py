@@ -4,7 +4,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit, unquote
 from xml.etree import ElementTree
-import re, sys, subprocess
+import json, re, sys, subprocess
 
 root = Path("build").resolve()
 site = "https://zhiyancigarecloud.github.io/"
@@ -63,6 +63,28 @@ for url in locations:
         broken.add(("unexpected sitemap entry", url))
     elif not (root / unquote(route).lstrip("/") / "index.html").is_file():
         broken.add(("sitemap.xml", url))
+# Keep public URLs, category order, the sitemap and historical aliases in sync.
+catalog = json.loads((root / "admin/catalog.json").read_text())
+sequences = {}
+for entry in catalog["entries"]:
+    key = entry["hall"] + "/" + entry["category"]
+    sequences.setdefault(key, []).append(entry)
+for key, group in sequences.items():
+    group.sort(key=lambda e: int(e["number"]))
+    for i, entry in enumerate(group, 1):
+        code = catalog["categoryCodes"].get(key, "general")
+        expected = f'{entry["hall"]}-{code}-{i:03}'
+        url = f"collection/{expected}/"
+        if entry["slug"] != expected or site + url not in locations:
+            broken.add(("collection numbering", expected))
+        if i > 1 and entry["date"] < group[i-2]["date"]:
+            broken.add(("collection ordering", expected))
+        original = entry["sourceSlug"]
+        if original != expected:
+            previous = root / "collection" / original / "index.html"
+            if previous not in pages or "/" + url not in pages[previous].links:
+                broken.add(("missing redirect", original))
+
 print(len(locations), "sitemap URLs")
 
 catalog = root / "projects/running-shoes/catalog.js"
