@@ -18,24 +18,33 @@ function outline(c: number, r: number) {
 }
 // Keep the right socket above the jaw and the lower tab clear of the caption.
 const silhouette = `
-  M 32 365 Q 8 365 8 391
-  L 8 737 C 8 799 47 745 92 749
-  C 190 757 182 912 88 904 C 46 901 8 855 8 918
-  L 8 1244 Q 8 1270 35 1270
-  L 493 1270 C 555 1270 505 1315 509 1354
-  C 518 1444 671 1442 664 1348 C 661 1308 619 1270 677 1270
-  L 935 1270 Q 963 1270 963 1242
-  L 963 568 C 963 515 923 557 888 554
-  C 803 548 805 416 891 418 C 928 419 963 462 963 405
-  L 963 383 Q 963 354 936 354
-  L 475 354 C 419 354 464 312 461 272
-  C 454 181 300 184 307 280 C 310 320 356 363 295 363 Z`;
+  M 39 352
+  Q 9 351 10 383 C 15 510 5 627 11 731
+  C 14 795 60 741 104 749
+  C 190 764 178 895 96 890
+  C 53 888 13 837 10 907
+  C 5 1021 16 1138 10 1240 Q 9 1270 41 1271
+  C 195 1277 368 1257 504 1266
+  C 568 1270 514 1312 524 1351
+  C 544 1427 674 1412 665 1334
+  C 660 1295 613 1261 687 1263
+  C 785 1266 851 1274 931 1269 Q 962 1267 961 1236
+  C 954 1014 970 779 960 568
+  C 957 504 920 553 881 545
+  C 809 530 818 415 894 423
+  C 935 427 961 468 961 399
+  L 961 380 Q 961 350 931 351
+  C 770 355 637 344 498 350
+  C 430 353 480 306 469 268
+  C 448 194 317 212 330 292
+  C 336 330 382 362 306 358
+  C 205 352 124 357 39 352 Z`;
 
 export default function FossilPuzzle({leaving = false}: {leaving?: boolean}) {
   const root = useBaseUrl('/img/');
   const id = `fossil-${useId().replace(/:/g,'')}`;
   return <div className={`specimen-picture fossil-puzzle${leaving ? ' is-leaving' : ''}`}>
-    <svg className="specimen-image" viewBox="0 195 971 1235" role="img" aria-label="旧纸与蓝色拓印中的恐龙化石，入馆时化为拼图散去">
+    <svg className="specimen-image" viewBox="-10 207 991 1218" role="img" aria-label="旧纸与蓝色拓印中的恐龙化石，入馆时化为拼图散去">
       <defs>
         <clipPath id={`${id}-edge`}><path d={silhouette} /></clipPath>
         <image id={`${id}-photo`} href={`${root}fossil.webp`} width="971" height="1619" />
